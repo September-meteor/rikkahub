@@ -33,21 +33,11 @@ data class UIMessage(
     val isSynthetic: Boolean = false,
 ) {
     fun summaryAsText(maxLength: Int = Int.MAX_VALUE): String {
-        val text = "[${role.name}]: " + parts.joinToString(separator = "\n") { part ->
-            when (part) {
-                is UIMessagePart.Text -> part.text
-                else -> ""
-            }
-        }
+        val text = "[${role.name}]: " + parts.textContent()
         return if (text.length > maxLength) text.take(maxLength) + "..." else text
     }
 
-    fun toText() = parts.joinToString(separator = "\n") { part ->
-        when (part) {
-            is UIMessagePart.Text -> part.text
-            else -> ""
-        }
-    }
+    fun toText() = parts.textContent()
 
     fun getTools() = parts.filterIsInstance<UIMessagePart.Tool>()
 
@@ -90,6 +80,19 @@ data class UIMessage(
         )
     }
 }
+
+/**
+ * 拼接消息中的文字内容
+ *
+ * 只收集文字块: 图片、视频、思维链、工具调用等非文字块不参与拼接,
+ * 空白文字块也被丢弃。若让它们以空串的形式留在列表里, 分隔符仍会照常插入,
+ * 导致复制或朗读时凭空多出空行(图片越多空行越多)。
+ */
+private fun List<UIMessagePart>.textContent(): String =
+    filterIsInstance<UIMessagePart.Text>()
+        .map { it.text }
+        .filter { it.isNotBlank() }
+        .joinToString("\n")
 
 /**
  * 判断这个消息是否有有任何用户**可输入内容**
