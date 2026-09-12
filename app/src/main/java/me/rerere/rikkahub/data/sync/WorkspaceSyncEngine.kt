@@ -11,6 +11,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import me.rerere.common.android.Logging
 import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.data.workspace.GitignoreRules
 import me.rerere.rikkahub.utils.fileSizeToString
@@ -157,7 +158,7 @@ object WorkspaceSyncEngine {
                     }
                     if (state != null) {
                         files[key] = state
-                        entries += "$name:f:${state.size}"
+                        entries += fileEntryDescriptor(name, state.size, state.mtime)
                         directFileCount++
                         onProgress(files.size, UNKNOWN_TOTAL)
                     }
@@ -308,8 +309,9 @@ object WorkspaceSyncEngine {
                     }
                     if (size >= 0) {
                         docCache?.files?.put(key, child)
-                        files[key] = SyncFileState(size = size, hash = "")
-                        entries += "$name:f:$size"
+                        val mtime = runCatching { child.lastModified() }.getOrDefault(0L)
+                        files[key] = SyncFileState(size = size, hash = "", mtime = mtime)
+                        entries += fileEntryDescriptor(name, size, mtime)
                         directFileCount++
                         reportProgress()
                     }
@@ -378,7 +380,11 @@ object WorkspaceSyncEngine {
                         }
                         if (size >= 0) {
                             docCache?.files?.put(scope, scopeDoc)
-                            files[scope] = SyncFileState(size = size, hash = "")
+                            files[scope] = SyncFileState(
+                                size = size,
+                                hash = "",
+                                mtime = runCatching { scopeDoc.lastModified() }.getOrDefault(0L),
+                            )
                         }
                     }
                 }
@@ -513,9 +519,11 @@ object WorkspaceSyncEngine {
      * - [SyncCheckMode.FAST]（轻量）：只比对存在性与文件尺寸。
      *   一边有一边没有 → CREATE / DELETE；两边都有但尺寸不同 → MODIFY；
      *   两边都有且尺寸相同 → 直接视为相同，无操作。
-     * - [SyncCheckMode.ACCURATE]（准确）：尺寸相同且 C 侧 hash 未计算的文件，
-     *   并发批量计算 CRC32（[HASH_CONCURRENCY] 个协程一批），每算完一批回调一次 [onHashProgress]；
-     *   任一文件内容校验失败 → 跳过该文件（视为无变更），不中断整体。
+     * - [SyncCheckMode.ACCURATE]（准确）：尺寸相同的文件并发批量计算外部侧 CRC32
+     *   （[HASH_CONCURRENCY] 个协程一批，每批回调一次 [onHashProgress]），**内容为准**，
+     *   与 mtime 无关 —— 只有时间戳变化、内容未变的不算出项（避免无谓同步）。
+     *   内容读不到（SAF 读取失败等）时才退到 mtime 兜底：mtime 不同 → 判「修改」；
+     *   mtime 也一致 → 暂按未变化处理。**两种情形都写入应用日志页，不再静默。**
      *
      * 空目录镜像采用 rsync --delete + 忽略排除 语义（[mirrorDirItems]）：
      * 目录存在性由两侧扫描的 directories 判定，与“是否为空”无关；
@@ -564,7 +572,7 @@ object WorkspaceSyncEngine {
                     sizeHint = a.size.fileSizeToString(),
                 )
 
-                // 尺寸相同：快速模式直接视为相同；准确模式走内容 hash
+                // 尺寸相同：快速模式视为相同；准确模式再比对内容（内容为准，不看 mtime）
                 else -> sameSizePaths += path
             }
         }
@@ -575,7 +583,25 @@ object WorkspaceSyncEngine {
                 val a = internal[path] ?: continue
                 val cHash = cHashes[index]
                 if (cHash == null) {
-                    // 内容校验失败（无法读取等）→ 跳过该文件，已在上层记录警告
+                    // 内容读取失败 → 无法证明两侧一致，此时才退到 mtime 兜底判据：
+                    // - 两侧 mtime（秒级）不同 → 判「修改」（重签/重编的典型情形，不能漏）
+                    // - mtime 也一致/不可用 → 暂按未变化处理，但一定要留下日志（不再静默）
+                    // 内容能读到时就一律以内容为准，绝不因为"时间戳变了"就判修改（无谓同步）。
+                    val c = external[path]
+                    if (c != null && mtimeSaysModified(a, c)) {
+                        val msg = "computePreview: 文件「$path」内容未能校验，且 mtime 不同 → 按「修改」处理"
+                        Log.w(TAG, msg)
+                        Logging.log(TAG, msg)
+                        items += SyncPreviewItem(
+                            type = SyncPreviewType.MODIFY,
+                            path = path,
+                            sizeHint = a.size.fileSizeToString(),
+                        )
+                    } else {
+                        val msg = "computePreview: 文件「$path」内容未能校验，mtime 亦一致 → 暂按未变化处理"
+                        Log.w(TAG, msg)
+                        Logging.log(TAG, msg)
+                    }
                     continue
                 }
                 if (a.hash != cHash) {
@@ -842,7 +868,27 @@ object WorkspaceSyncEngine {
     private fun fileState(f: File, withHash: Boolean): SyncFileState = SyncFileState(
         size = f.length(),
         hash = if (withHash) f.inputStream().use { crc32Hex(it) } else "",
+        mtime = f.lastModified(),
     )
+
+    /**
+     * 目录指纹里的文件子项描述符。
+     *
+     * mtime 必须参与：否则「尺寸相同、mtime 变了」的文件不会改变指纹，
+     * 指纹短路会把旧状态（含旧 mtime）整棵复用，这类变更就永远发现不了。
+     * mtime 取秒级，容忍 SAF 提供方与本地文件系统的时间精度差异。
+     */
+    internal fun fileEntryDescriptor(name: String, size: Long, mtime: Long): String =
+        "$name:f:$size:${mtime / 1000}"
+
+    /**
+     * 「快速检查」的 mtime 判据（等价 rsync 默认的 size+mtime）：两侧 mtime 都可用且秒级不同 → 已修改。
+     *
+     * 任一侧时间不可用（0，例如部分 SAF 提供方不返回 LAST_MODIFIED，或本地文件系统不支持）时
+     * 不据此判定，交回内容校验兜底。秒级比较用于容忍 SAF 与本地文件系统的时间精度差异。
+     */
+    internal fun mtimeSaysModified(a: SyncFileState, c: SyncFileState): Boolean =
+        a.mtime > 0 && c.mtime > 0 && a.mtime / 1000 != c.mtime / 1000
 
     private fun dirFingerprint(entries: List<String>, fileCount: Int): DirFingerprint =
         DirFingerprint(
@@ -879,6 +925,21 @@ object WorkspaceSyncEngine {
             }
             for (indexInChunk in deferred.indices) {
                 results[base + indexInChunk] = deferred[indexInChunk].await()
+            }
+            // 失败项按序重试一次：并发 16 条 SAF 流在真机上容易打爆提供方句柄/带宽，
+            // 大文件往往正是在这一批里失败；顺序重试通常能成功。
+            // 仍失败则由上层按「修改」处理（绝不静默当作无变化），并把原因写进应用日志页。
+            for (indexInChunk in deferred.indices) {
+                val slot = base + indexInChunk
+                if (results[slot] != null) continue
+                val path = paths[slot]
+                results[slot] = runCatching { resolveExternalHash(context, rootDoc, path, docCache) }
+                    .getOrElse { e ->
+                        val msg = "computePreview: 文件「$path」内容校验失败：${e.message ?: e.javaClass.simpleName}"
+                        Log.w(TAG, msg, e)
+                        Logging.log(TAG, msg)
+                        null
+                    }
             }
             emitted += chunk.size
             onHashProgress(emitted, paths.size)
