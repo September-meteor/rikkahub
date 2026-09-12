@@ -2,6 +2,7 @@ package me.rerere.rikkahub.data.workspace
 
 import android.content.ContentResolver
 import androidx.documentfile.provider.DocumentFile
+import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import java.io.File
 
 /**
@@ -15,6 +16,9 @@ import java.io.File
  * 3. [customIgnorePatterns] 自定义规则：解析为**根级**规则并最后求值，
  *    可覆盖任意层级 .gitignore（忽略与 `!` 保留都压过 .gitignore）；
  *    多条自定义规则之间按书写顺序 last-match-wins。
+ *    自定义模式会按**两种基准**各求一次值（原路径 + 去掉顶层目录名的路径，见 [customCandidates]），
+ *    使同一份规则文本在「工作区相对」（变更列表 / 补全 / 导出）与「同步根相对」
+ *    （同步 / 导入）两条链路上都生效，规则作者不必关心基准差异。
  *
  * key 约定：目录相对 workspace / 导入 / 同步根目录的路径，根目录为 ""，
  * 子目录为 "src"、"src/sub" 等。
@@ -36,6 +40,7 @@ class GitignoreRules(
     private val enableGitignore: Boolean,
     customIgnorePatterns: String,
     private val includeDefaults: Boolean = false,
+    private val rootPrefix: String = "",
 ) {
     private data class Rule(
         val regex: Regex,
@@ -192,27 +197,12 @@ class GitignoreRules(
         var ignored = false
 
         fun apply(rules: List<Rule>) {
+            var verdict: Boolean? = null
             for (rule in rules) {
-                val matches = when {
-                    // 锚定 / 路径模式：以规则所在目录为基准的相对路径匹配
-                    rule.anchored || rule.hasSlash -> {
-                        val relative = if (rule.baseKey.isEmpty()) {
-                            relPath
-                        } else if (relPath.startsWith("${rule.baseKey}/")) {
-                            relPath.removePrefix("${rule.baseKey}/")
-                        } else {
-                            null
-                        }
-                        relative != null && relative.matches(rule.regex)
-                    }
-                    // 无斜杠模式：匹配任意层级的同名条目
-                    else -> relPath.substringAfterLast('/').matches(rule.regex)
-                }
-                if (!matches) continue
-                // 目录专用规则（x/）不匹配同名文件
-                if (rule.directoryOnly && !isDirectory) continue
-                ignored = !rule.negated
+                if (!matchesRule(rule, relPath, isDirectory)) continue
+                verdict = !rule.negated
             }
+            if (verdict != null) ignored = verdict
         }
 
         // 祖先链（含父目录）由根到近；父目录规则先应用、子目录规则后应用（覆盖）
@@ -231,8 +221,61 @@ class GitignoreRules(
                 dirRules[key]?.let { apply(it) }
             }
         }
-        apply(customRules)
-        return ignored
+        // 自定义模式（最高优先级）：按两种基准各求一次值（见 [customCandidates]）。
+        // 每条候选路径内部**严格遵循 git 的 last-match-wins**（顺序有意义，后面覆盖前面），
+        // 候选之间取"保留优先"（`!` 命中即保留）—— 这是为了兼容「工作区相对」与
+        // 「同步根相对」两种写法，而不是改变字段本身的语义。
+        var customIgnored = false
+        for (candidate in customCandidates(relPath)) {
+            var verdict: Boolean? = null
+            for (rule in customRules) {
+                if (!matchesRule(rule, candidate, isDirectory)) continue
+                verdict = !rule.negated
+            }
+            when (verdict) {
+                false -> return false
+                true -> customIgnored = true
+                null -> Unit
+            }
+        }
+        return customIgnored || ignored
+    }
+
+    /**
+     * 自定义模式的候选匹配路径：原路径 + 去掉顶层目录名的路径。
+     *
+     * 两条链路的路径基准不同（变更列表 / 补全 / 导出 = 工作区相对；同步 / 导入 = 同步根相对），
+     * 同一份规则文本若只按一种基准求值，就必然要在另一种基准下改写法（加前缀，或写成任意层级通配）。
+     * 这里两种基准都试一次，规则作者不必关心基准差异。
+     */
+    private fun customCandidates(relPath: String): List<String> = buildList {
+        add(relPath)
+        // 同步 / 导入链路（路径相对同步根）：补回同步根目录名 → 工作区相对写法
+        if (rootPrefix.isNotEmpty()) add("$rootPrefix/$relPath")
+        // 变更列表 / 补全 / 导出链路（路径已是工作区相对）：去掉顶层目录名 → 同步根相对写法
+        relPath.substringAfter('/', "").takeIf { it.isNotEmpty() }?.let { add(it) }
+    }.distinct()
+
+    /** 单条规则是否命中 [path]（目录专用规则不匹配同名文件） */
+    private fun matchesRule(rule: Rule, path: String, isDirectory: Boolean): Boolean {
+        val matched = when {
+            // 锚定 / 路径模式：以规则所在目录为基准的相对路径匹配
+            rule.anchored || rule.hasSlash -> {
+                val relative = if (rule.baseKey.isEmpty()) {
+                    path
+                } else if (path.startsWith("${rule.baseKey}/")) {
+                    path.removePrefix("${rule.baseKey}/")
+                } else {
+                    null
+                }
+                relative != null && relative.matches(rule.regex)
+            }
+            // 无斜杠模式：匹配任意层级的同名条目
+            else -> path.substringAfterLast('/').matches(rule.regex)
+        }
+        if (!matched) return false
+        // 目录专用规则（x/）不匹配同名文件
+        return !rule.directoryOnly || isDirectory
     }
 
     // ---------------------------------------------------------------- find 剪枝
@@ -292,6 +335,29 @@ class GitignoreRules(
     }
 
     companion object {
+        /**
+         * 统一构造入口：变更列表 / 同步 / 导入 / 导出 / 补全一律从这里取规则对象，
+         * 避免某条链路漏传工作区配置（历史上「补全」与「导入重试」两条路径就漏过自定义模式，
+         * 导致同一份规则在一半链路上不生效）。
+         */
+        fun forWorkspace(
+            workspace: WorkspaceEntity,
+            includeDefaults: Boolean = false,
+            rootPrefix: String = "",
+        ): GitignoreRules = GitignoreRules(
+            workspace.enableGitignore,
+            workspace.customIgnorePatterns,
+            includeDefaults,
+            rootPrefix,
+        )
+
+        fun forWorkspace(
+            enableGitignore: Boolean,
+            customIgnorePatterns: String,
+            includeDefaults: Boolean = false,
+            rootPrefix: String = "",
+        ): GitignoreRules = GitignoreRules(enableGitignore, customIgnorePatterns, includeDefaults, rootPrefix)
+
         private val DEFAULT_RULES = listOf(
             "build/",
             ".gradle/",

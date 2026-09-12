@@ -333,7 +333,7 @@ class WorkspaceDetailVM(
                 val rootDoc = DocumentFile.fromTreeUri(context, treeUri)
                     ?: error(appContext.getString(R.string.workspace_error_cannot_access_dir))
                 val rootName = rootDoc.name ?: "imported"
-                val rules = GitignoreRules(enableGitignore, customIgnorePatterns)
+                val rules = GitignoreRules.forWorkspace(enableGitignore, customIgnorePatterns, rootPrefix = rootName)
 
                 val targetPath = if (destPath.isBlank()) rootName else "$destPath/$rootName"
                 val conflictExists = repository.fileExists(id, area, targetPath)
@@ -439,10 +439,9 @@ class WorkspaceDetailVM(
             runCatching {
                 val rootDoc = DocumentFile.fromTreeUri(context, pending.treeUri)
                     ?: error(appContext.getString(R.string.workspace_error_cannot_access_dir))
-                val rules = importRules ?: GitignoreRules(
-                    repository.getById(id)?.enableGitignore ?: true,
-                    repository.getById(id)?.customIgnorePatterns ?: "",
-                )
+                val rules = importRules ?: repository.getById(id)
+                    ?.let { GitignoreRules.forWorkspace(it, rootPrefix = pending.rootName) }
+                    ?: GitignoreRules.forWorkspace(true, "", rootPrefix = pending.rootName)
                 val docCache = importDocCache ?: DocumentCache()
                 executeImportOverwrite(
                     context,
@@ -517,7 +516,10 @@ class WorkspaceDetailVM(
                 repository.deleteFile(id, pending.area, targetPath, recursive = false)
                 val rootDoc = DocumentFile.fromTreeUri(context, pending.treeUri)
                     ?: error(appContext.getString(R.string.workspace_error_cannot_access_dir))
-                val rules = importRules ?: GitignoreRules(true, "")
+                // 兜底路径也要带上工作区自定义模式（历史遗漏：这里曾固定传空规则）
+                val rules = importRules ?: repository.getById(id)
+                    ?.let { GitignoreRules.forWorkspace(it, rootPrefix = pending.rootName) }
+                    ?: GitignoreRules.forWorkspace(true, "", rootPrefix = pending.rootName)
                 importTree(context, rootDoc, pending.rootName, pending.destPath, pending.area, rules, registerSnapshot = true)
             }.onFailure { error ->
                 _state.update {
@@ -905,7 +907,7 @@ class WorkspaceDetailVM(
 
             // 排除规则复用：与导入完全一致（.gitignore 从外部目录加载 + 自定义模式）
             val mode = SyncCheckMode.from(workspace.syncCheckMode)
-            val rules = GitignoreRules(workspace.enableGitignore, workspace.customIgnorePatterns)
+            val rules = GitignoreRules.forWorkspace(workspace, rootPrefix = syncRoot)
             val docCache = DocumentCache()
             syncRules = rules
             syncDocCache = docCache
@@ -1052,7 +1054,7 @@ class WorkspaceDetailVM(
                 // 复用预览阶段的排除规则与 DocumentFile 缓存（SAF 定位降为 O(1)）；
                 // 规则丢失（进程重建等）时兜底重建并加载 .gitignore
                 val rules = syncRules
-                    ?: GitignoreRules(workspace.enableGitignore, workspace.customIgnorePatterns).also {
+                    ?: GitignoreRules.forWorkspace(workspace, rootPrefix = syncRoot).also {
                         WorkspaceSyncEngine.loadGitignoreTree(context, rootDoc, it, syncDocCache)
                     }
                 val filesDir = repository.workspaceFilesDir(id) ?: error(appContext.getString(R.string.workspace_dir_export_files_dir_unavailable))
@@ -1306,10 +1308,7 @@ class WorkspaceDetailVM(
                     ?: error(appContext.getString(R.string.workspace_dir_export_workspace_missing))
                 val filesDir = repository.workspaceFilesDir(id)
                     ?: error(appContext.getString(R.string.workspace_dir_export_files_dir_unavailable))
-                val rules = GitignoreRules(
-                    workspace.enableGitignore,
-                    workspace.customIgnorePatterns,
-                )
+                val rules = GitignoreRules.forWorkspace(workspace)
                 WorkspaceSyncEngine.loadLocalGitignoreTree(filesDir, entry.path, rules)
                 val internal = WorkspaceSyncEngine.scanInternal(
                     filesDir = filesDir,

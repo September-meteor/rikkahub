@@ -185,7 +185,7 @@ class WorkspaceChangeIgnoreFilter internal constructor(
         val cached = s.matcher
         if (cached != null && s.matcherFingerprint == fp) return cached
 
-        var engine = GitignoreRules(s.enableGitignore, s.customPatterns)
+        var engine = GitignoreRules.forWorkspace(s.enableGitignore, s.customPatterns)
         if (s.enableGitignore) {
             s.dirContents[""]?.takeIf { it.isNotBlank() }?.let { engine = engine.withGitignore("", it) }
             s.dirContents.keys

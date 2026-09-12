@@ -116,7 +116,11 @@ class WorkspaceCompletionProvider(
         val normalized = directory.toWorkspaceRelativePath()
         cache[normalized]?.let { return it }
 
-        var matcher = GitignoreRules(enableGitignore = true, customIgnorePatterns = "", includeDefaults = true)
+        // 与变更列表 / 同步共用同一份工作区规则（含自定义模式）：
+        // 历史遗漏 —— 这里固定传空自定义模式，导致被规则排除的文件仍出现在 @ 补全里
+        var matcher = runCatching { workspaceId?.let { repository.getById(it) } }.getOrNull()
+            ?.let { GitignoreRules.forWorkspace(it, includeDefaults = true) }
+            ?: GitignoreRules(enableGitignore = true, customIgnorePatterns = "", includeDefaults = true)
         directoryAncestors(normalized).forEach { path ->
             cache[path]?.let {
                 matcher = it
