@@ -27,6 +27,8 @@ data class UIMessage(
     val modelId: Uuid? = null,
     val usage: TokenUsage? = null,
     val usageEntries: List<UsageEntry> = emptyList(),
+    /** 「压缩对话历史」生成的摘要消息：`usage` 放的是被压缩掉的真实耗费（供累计），不显示用量行 */
+    val isContextSummary: Boolean = false,
     val translation: String? = null,
     // 请求期间生成的内部消息；该标记仅在内存中使用
     @Transient

@@ -35,6 +35,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.ReasoningLevel
+import me.rerere.ai.core.TokenUsage
+import me.rerere.ai.core.sum
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ProviderManager
@@ -46,12 +48,14 @@ import me.rerere.ai.ui.canResumeToolExecution
 import me.rerere.ai.ui.finishPendingTools
 import me.rerere.ai.ui.finishReasoning
 import me.rerere.ai.ui.isEmptyInputMessage
+import me.rerere.ai.ui.totalUsage
 import me.rerere.common.android.Logging
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.GenerationChunk
 import me.rerere.rikkahub.data.ai.GenerationLoop
 import me.rerere.rikkahub.data.ai.TranslationHandler
+import me.rerere.rikkahub.data.ai.compress.ContextSizeEstimator
 import me.rerere.rikkahub.data.ai.prompts.DEFAULT_REASONING_TRANSLATE_SEPARATOR
 import me.rerere.rikkahub.data.datastore.ReasoningTranslateFallbackMode
 import me.rerere.rikkahub.data.ai.mcp.McpManager
@@ -1164,10 +1168,56 @@ class ChatService(
                 .awaitAll()
         }
 
+        // 结转：被压缩掉那些消息的真实耗费之和，记到第一条摘要上，供累计口径使用
+        // （取每条消息的多轮总耗费；压缩请求自身的耗费不进来，那是另一个模型）
+        val summaryCarriedTokens = ContextSizeEstimator.carriedUsage(messagesToCompress)
+
+        // 对账：压缩前的累计（所有消息的多轮总耗费之和）必须等于「结转 ＋ 保留段」得到的压缩后累计
+        val before = allMessages.fold(TokenUsage()) { acc, message -> acc.sum(message.totalUsage()) ?: acc }
+        val after = messagesToKeep.fold(summaryCarriedTokens ?: TokenUsage()) { acc, message ->
+            acc.sum(message.totalUsage()) ?: acc
+        }
+        Logging.log(
+            TAG,
+            buildString {
+                appendLine("compress: 被删 ${messagesToCompress.size} 条 → 保留 ${messagesToKeep.size} 条；结转记到第 1 条摘要")
+                messagesToCompress.forEachIndexed { index, message ->
+                    val usage = message.totalUsage()
+                    appendLine(
+                        "  #${index + 1} ${message.role}: " + (
+                            usage?.let {
+                                "prompt=${it.promptTokens}, cached=${it.cachedTokens}, completion=${it.completionTokens}"
+                            } ?: "无用量"
+                            )
+                    )
+                }
+                appendLine(
+                    "  结转合计: prompt=${summaryCarriedTokens?.promptTokens ?: 0}, " +
+                        "cached=${summaryCarriedTokens?.cachedTokens ?: 0}, " +
+                        "completion=${summaryCarriedTokens?.completionTokens ?: 0}"
+                )
+                append(
+                    "  对账: 压缩前累计(prompt=${before.promptTokens}, cached=${before.cachedTokens}, " +
+                        "completion=${before.completionTokens}) vs " +
+                        "压缩后累计(prompt=${after.promptTokens}, cached=${after.cachedTokens}, " +
+                        "completion=${after.completionTokens}) " +
+                        if (before == after) "✓一致" else "✗不一致（有 bug）"
+                )
+            },
+        )
+
         // Create new conversation with compressed history as multiple user messages + kept messages
         val newMessageNodes = buildList {
-            compressedSummaries.forEach { summary ->
-                add(UIMessage.user(summary).toMessageNode())
+            compressedSummaries.forEachIndexed { index, summary ->
+                add(
+                    UIMessage.user(summary)
+                        .copy(
+                            // 只在第一条摘要上记一次总额，避免重复累加；摘要消息不显示用量行
+                            usage = summaryCarriedTokens.takeIf { index == 0 },
+                            isContextSummary = true,
+                        )
+                        .toMessageNode()
+                )
             }
             addAll(messagesToKeep.map { it.toMessageNode() })
         }

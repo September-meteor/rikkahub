@@ -54,7 +54,7 @@ fun ChatMessageNerdLine(
                 modifier = modifier.padding(horizontal = 4.dp),
             ) {
                 val usage = message.usage
-                if (settings.showTokenUsage && usage != null) {
+                if (!message.isContextSummary && settings.showTokenUsage && usage != null) {
                     // 累计口径：生成中显示"本次消息消耗"（随工具轮次实时增长），
                     // 生成结束后切换为"对话累计"（截至本条消息，匹配官方控制台口径）。
                     // 未传入累计值（其他调用方）或历史消息无轮次明细时，回退为本条消息自己的累计/单次 usage。
