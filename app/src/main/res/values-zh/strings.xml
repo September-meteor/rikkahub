@@ -1508,6 +1508,7 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="setting_provider_page_price_slot_weekday_separator">、</string>
   <!-- 图片压缩范围说明 / 思维链复制（无障碍） -->
   <string name="image_compression_range">范围: 512 ~ 8192</string>
+  <string name="image_compression_max_dimension_invalid">需为 512 ~ 8192 的整数</string>
   <string name="message_reasoning_copy">复制思维链</string>
 
   <!-- 工作区基础设置卡片：按生效范围分三段（导入/同步回原目录/通用） -->

@@ -1502,6 +1502,7 @@
   <string name="setting_provider_page_price_slot_weekday_separator">, </string>
   <!-- Диапазон сжатия изображений / Копирование рассуждения (доступность) -->
   <string name="image_compression_range">Диапазон: 512 ~ 8192</string>
+  <string name="image_compression_max_dimension_invalid">Целое число 512 ~ 8192</string>
   <string name="message_reasoning_copy">Скопировать рассуждение</string>
 
   <!-- 工作区基础设置卡片：按生效范围分三段（导入/同步回原目录/通用） -->
