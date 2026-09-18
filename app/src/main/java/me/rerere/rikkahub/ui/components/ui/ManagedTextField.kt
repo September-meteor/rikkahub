@@ -84,6 +84,8 @@ fun MultilineSecretField(
 ) {
     var draft by remember { mutableStateOf(value) }
     var userEdited by remember { mutableStateOf(false) }
+    // 同 ManagedTextField：区分首次挂载派发的未聚焦状态与真实失焦
+    var hasFocused by remember { mutableStateOf(false) }
 
     // 外部值变化（异步加载/重置等）：仅当用户尚未编辑时同步，绝不打断输入
     LaunchedEffect(value) {
@@ -100,8 +102,11 @@ fun MultilineSecretField(
             .collect { onPersist(it) }
     }
 
+    // 首次挂载的回调（尚未聚焦过）不写回：否则打开页面就会把当前草稿当成用户在失焦时提交的内容回头写一遍
     val focusModifier = Modifier.onFocusChanged { focusState ->
-        if (!focusState.isFocused) {
+        if (focusState.isFocused) {
+            hasFocused = true
+        } else if (hasFocused) {
             val normalized = normalizeOnBlur?.invoke(draft) ?: draft
             if (normalized != draft) draft = normalized
             onPersist(normalized)
@@ -155,6 +160,8 @@ fun ManagedTextField(
     var blurError by remember { mutableStateOf<String?>(null) }
     // 用 rememberUpdatedState 保证防抖 collect 中始终读到最新 onPersist（避免过期闭包覆盖其它字段）
     val currentOnPersist by rememberUpdatedState(onPersist)
+    // onFocusChanged 在修饰符挂载时就会派发一次未聚焦状态，用该标记把它与真实失焦区分开
+    var hasFocused by remember { mutableStateOf(false) }
 
     // 持久化：观察 state 变化 → debounce 合并 → 单向推送（不回流）
     if (persistDebounceMs > 0 && currentOnPersist != null) {
@@ -166,9 +173,14 @@ fun ManagedTextField(
         }
     }
 
-    // 失焦：规范化 + 校验（输入过程中绝不改动文本）
+    // 失焦：规范化 + 校验（输入过程中绝不改动文本）。
+    // 首次挂载的回调（尚未聚焦过）不做处理：此时草稿可能还没从外部值同步进来，
+    // 跑规范化会把回退值写进草稿并被打成一次“用户输入”，校验则会无端弹出错误提示。
     val focusModifier = Modifier.onFocusChanged { focusState ->
-        if (!focusState.isFocused) {
+        if (focusState.isFocused) {
+            hasFocused = true
+            blurError = null
+        } else if (hasFocused) {
             normalizeOnBlur?.let { normalize ->
                 val raw = state.text.toString()
                 val normalized = normalize(raw)
@@ -177,8 +189,6 @@ fun ManagedTextField(
                 }
             }
             blurError = validateOnBlur?.invoke(state.text.toString())
-        } else {
-            blurError = null
         }
     }
 
