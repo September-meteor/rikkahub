@@ -145,6 +145,8 @@ fun ChatMessage(
     var showActionsSheet by remember { mutableStateOf(false) }
     var showSelectCopySheet by remember { mutableStateOf(false) }
     var showFullPath by remember { mutableStateOf(false) }
+    // 默认单次口径，点按钮临时切到对话累计；不用 rememberSaveable，消息离开屏幕即恢复默认
+    var showCumulativeUsage by remember { mutableStateOf(false) }
 
     // 后台变更扫描器的实时结果：find 每完成一批就更新一次，生成期间即可看到变更药丸。
     // 只对「当前最后一条消息」叠加实时变更，避免每条历史消息都重复展示同一批文件。
@@ -309,6 +311,12 @@ fun ChatMessage(
                     onToggleFilePathDisplay = if (hasEditedFiles) {
                         { showFullPath = !showFullPath }
                     } else null,
+                    showCumulativeUsage = showCumulativeUsage,
+                    onToggleTokenScope = if (message.role == MessageRole.ASSISTANT &&
+                        settings.showTokenUsage
+                    ) {
+                        { showCumulativeUsage = !showCumulativeUsage }
+                    } else null,
                 )
             }
         }
@@ -327,6 +335,7 @@ fun ChatMessage(
                 cumulativeToolMs = cumulativeToolMs,
                 cumulativeToolRounds = cumulativeToolRounds,
                 isGenerating = loading,
+                showCumulativeUsage = showCumulativeUsage,
             )
         }
 

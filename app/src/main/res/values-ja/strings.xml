@@ -254,6 +254,7 @@
   <string name="chat_message_tool_search_web">ウェブ検索: %1$s</string>
   <string name="chat_message_tool_submit">送信</string>
   <string name="chat_message_toggle_file_path">フルパス表示を切り替え</string>
+  <string name="chat_message_toggle_token_scope">単発/累計トークンを切り替え</string>
   <string name="chat_message_copied_path">パスをクリップボードにコピーしました</string>
   <string name="chat_page_cancel">キャンセル</string>
   <string name="chat_page_check_fast_model_settings">高速モデル設定を確認</string>
@@ -677,10 +678,8 @@
   <string name="setting_display_page_show_model_name_title">モデル名を表示</string>
   <string name="setting_display_page_show_thinking_content_desc">生成中に思考プロセスをデフォルトで展開して表示するかどうか</string>
   <string name="setting_display_page_show_thinking_content_title">思考内容を表示</string>
-  <string name="setting_display_page_show_token_usage_desc">トークン使用量とメッセージ数を表示</string>
-  <string name="setting_display_page_show_token_usage_title">トークンとコンテキスト統計を表示</string>
-  <string name="setting_display_page_show_cumulative_token_usage_desc">会話全体のすべてのメッセージのトークン使用量を累計して表示します（各メッセージにはその時点までの累計値を表示、公式コンソールの統計と一致）</string>
-  <string name="setting_display_page_show_cumulative_token_usage_title">累計トークン使用量を表示</string>
+  <string name="setting_display_page_show_token_usage_desc">各メッセージの下に使用量と所要時間（入力、キャッシュヒットと割合、出力、平均速度、所要時間）を表示し、操作バーのボタンでそのメッセージ時点までの累計表示に切り替えられます</string>
+  <string name="setting_display_page_show_token_usage_title">Token情報バーと累計ビューを表示</string>
   <string name="setting_display_page_show_updates_desc">アプリのアップデート通知を表示するかどうか</string>
   <string name="setting_display_page_show_updates_title">アップデートを表示</string>
   <string name="setting_display_page_show_user_avatar_desc">チャットメッセージにユーザーアバターを表示するかどうか</string>

@@ -254,6 +254,7 @@
   <string name="chat_message_tool_search_web">Поиск в интернете: %1$s</string>
   <string name="chat_message_tool_submit">Отправить</string>
   <string name="chat_message_toggle_file_path">Переключить полный путь</string>
+  <string name="chat_message_toggle_token_scope">Переключить разовые/суммарные токены</string>
   <string name="chat_message_copied_path">Путь скопирован в буфер обмена</string>
   <string name="chat_page_cancel">Отмена</string>
   <string name="chat_page_check_fast_model_settings">Проверьте настройки быстрой модели</string>
@@ -677,10 +678,8 @@
   <string name="setting_display_page_show_model_name_title">Показывать название модели</string>
   <string name="setting_display_page_show_thinking_content_desc">Расширять и показывать процесс мышления по умолчанию во время генерации</string>
   <string name="setting_display_page_show_thinking_content_title">Показывать содержание размышлений</string>
-  <string name="setting_display_page_show_token_usage_desc">Отображать использование токенов и количество сообщений</string>
-  <string name="setting_display_page_show_token_usage_title">Показывать статистику токенов и контекста</string>
-  <string name="setting_display_page_show_cumulative_token_usage_desc">Суммировать использование токенов по всем сообщениям диалога (каждое сообщение показывает накопленную сумму до него), как в статистике официальной консоли</string>
-  <string name="setting_display_page_show_cumulative_token_usage_title">Показывать суммарное использование токенов</string>
+  <string name="setting_display_page_show_token_usage_desc">Под каждым сообщением показывать использование и время этого сообщения (вход, попадания в кэш и процент, выход, средняя скорость, длительность); кнопка на панели действий переключает на суммарные значения на момент этого сообщения.</string>
+  <string name="setting_display_page_show_token_usage_title">Показывать панель токенов и суммарный вид</string>
   <string name="setting_display_page_show_updates_desc">Отображать ли уведомления об обновлениях приложения</string>
   <string name="setting_display_page_show_updates_title">Показывать обновления</string>
   <string name="setting_display_page_show_user_avatar_desc">Отображать аватар пользователя в сообщениях чата</string>

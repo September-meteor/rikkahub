@@ -256,6 +256,7 @@
   <string name="chat_message_tool_search_web">搜索网页: %1$s</string>
   <string name="chat_message_tool_submit">提交</string>
   <string name="chat_message_toggle_file_path">切换完整路径</string>
+  <string name="chat_message_toggle_token_scope">切换单次/累计 Token</string>
   <string name="chat_message_copied_path">已复制路径到剪贴板</string>
   <string name="chat_page_cancel">取消</string>
   <string name="chat_page_check_fast_model_settings">检查快速模型设置</string>
@@ -713,10 +714,8 @@
   <string name="setting_display_page_show_model_name_title">显示模型名称</string>
   <string name="setting_display_page_show_thinking_content_desc">是否在生成过程中默认展开并显示思考过程</string>
   <string name="setting_display_page_show_thinking_content_title">显示思考内容</string>
-  <string name="setting_display_page_show_token_usage_desc">显示token用量和消息数量</string>
-  <string name="setting_display_page_show_token_usage_title">显示Token和上下文统计</string>
-  <string name="setting_display_page_show_cumulative_token_usage_desc">将整个对话中所有消息的Token用量累加显示（每条消息显示截至该消息的累计值），与官方控制台统计口径一致</string>
-  <string name="setting_display_page_show_cumulative_token_usage_title">显示累计Token消耗</string>
+  <string name="setting_display_page_show_token_usage_desc">在消息下方显示本条消息的用量与耗时（输入、缓存命中及百分比、输出、平均速度、耗时），并可通过操作栏的按钮切换到截至该条的对话累计</string>
+  <string name="setting_display_page_show_token_usage_title">显示Token信息栏与累计视图</string>
   <string name="setting_display_page_show_updates_desc">是否显示应用更新通知</string>
   <string name="setting_display_page_show_updates_title">显示更新</string>
   <string name="setting_display_page_show_user_avatar_desc">是否在聊天消息中显示用户头像</string>

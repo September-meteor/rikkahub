@@ -50,7 +50,8 @@ fun ChatMessageNerdLine(
     /** 累计口径下、截至本条是否跑过工具（与单次视图共用 hasToolRounds 判据） */
     cumulativeToolRounds: Boolean = false,
     isGenerating: Boolean = false,
-    showSingleTokenUsage: Boolean = false,
+    /** 是否切到「对话累计」视图；默认显示本条消息（单次） */
+    showCumulativeUsage: Boolean = false,
 ) {
     val settings = LocalSettings.current.displaySetting
 
@@ -63,9 +64,9 @@ fun ChatMessageNerdLine(
             ) {
                 val usage = message.usage
                 if (!message.isContextSummary && settings.showTokenUsage && usage != null) {
-                    // 累计口径：生成中显示"本次消息消耗"（随工具轮次实时增长），
-                    // 生成结束后切换为"对话累计"（截至本条消息，匹配官方控制台口径）。
-                    // 未传入累计值（其他调用方）或历史消息无轮次明细时，回退为本条消息自己的累计/单次 usage。
+                    // 默认显示本条消息自己的用量（输入/缓存取最后一次请求，输出取各轮之和）；
+                    // 开关开启后，可用消息操作栏的按钮切到"对话累计"（截至本条，匹配官方控制台口径）；
+                    // 生成中固定显示本条消息的实时消耗（按钮不生效）。
                     // 「单次」口径：本条消息自己的用量。
                     // 输入/缓存即最后一次请求的值，输出取各轮之和；无轮次明细时与原值一致。
                     val singleUsage = usage.let { live ->
@@ -76,11 +77,11 @@ fun ChatMessageNerdLine(
                         )
                     }
                     val displayUsage = when {
-                        // 未开启累计开关：本条消息自己的口径（输入/缓存取最后一次请求，输出取各轮之和）
-                        !settings.showCumulativeTokenUsage -> singleUsage
-                        showSingleTokenUsage -> singleUsage
                         isGenerating -> message.totalUsage() ?: usage
-                        else -> cumulativeUsage ?: message.totalUsage() ?: usage
+                        // 按钮选中：截至本条消息的对话累计
+                        showCumulativeUsage -> cumulativeUsage ?: singleUsage
+                        // 默认：本条消息自己的用量（输入/缓存取最后一次请求，输出取各轮之和）
+                        else -> singleUsage
                     }
                     // Input tokens
                     StatsItem(
@@ -136,10 +137,11 @@ fun ChatMessageNerdLine(
 
                         // 累计口径：时间与速度也取截至本条的合计（生成/工具耗时之和；速度 = 总输出 ÷ 总生成耗时），
                         // 与同屏的输入/缓存/输出同口径，避免"累计数值配本条耗时"
-                        val useCumulativeTime = settings.showCumulativeTokenUsage &&
-                            !showSingleTokenUsage && !isGenerating && cumulativeGenerationMs != null
+                        val useCumulativeTime = showCumulativeUsage &&
+                            !isGenerating && cumulativeGenerationMs != null
                         val shownGenerationMs = if (useCumulativeTime) {
-                            cumulativeGenerationMs ?: generationMs
+                            // useCumulativeTime 已保证 cumulativeGenerationMs 非空
+                            cumulativeGenerationMs
                         } else {
                             generationMs
                         }

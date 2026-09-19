@@ -42,6 +42,7 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.hugeicons.HugeIcons
+import me.rerere.hugeicons.stroke.ArrowLeftRight
 import me.rerere.hugeicons.stroke.Copy01
 import me.rerere.hugeicons.stroke.Delete01
 import me.rerere.hugeicons.stroke.Edit01
@@ -80,6 +81,8 @@ fun ColumnScope.ChatMessageActionButtons(
     onClearTranslation: (UIMessage) -> Unit = {},
     onToggleFilePathDisplay: (() -> Unit)? = null,
     showFullPath: Boolean = false,
+    onToggleTokenScope: (() -> Unit)? = null,
+    showCumulativeUsage: Boolean = false,
 ) {
     val context = LocalContext.current
     val settings = LocalSettings.current
@@ -193,6 +196,24 @@ fun ColumnScope.ChatMessageActionButtons(
                     contentDescription = stringResource(R.string.chat_message_toggle_file_path),
                     modifier = Modifier.size(18.dp),
                     tint = if (showFullPath) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                )
+            }
+        }
+
+        if (onToggleTokenScope != null) {
+            IconButton(
+                onClick = onToggleTokenScope,
+                modifier = Modifier.size(32.dp)
+            ) {
+                Icon(
+                    imageVector = HugeIcons.ArrowLeftRight,
+                    contentDescription = stringResource(R.string.chat_message_toggle_token_scope),
+                    modifier = Modifier.size(16.dp),
+                    tint = if (showCumulativeUsage) {
                         MaterialTheme.colorScheme.primary
                     } else {
                         MaterialTheme.colorScheme.onSurfaceVariant

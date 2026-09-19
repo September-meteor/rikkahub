@@ -314,8 +314,8 @@ private fun ChatListNormal(
         }
 
         // 截至每个消息节点的对话累计 Token 消耗（按各节点当前选中的消息版本计算）。
-        // 配合"显示累计 Token 消耗"开关：生成结束后，消息底部显示截至本条消息的对话累计值（官方控制台口径）；
-        // 生成中仍由 ChatMessageNerdLine 显示本条消息自己的消耗。用户消息无 usage，天然不参与累加。
+        // 供「显示Token信息栏与累计视图」开关使用：按钮切到累计时，消息底部显示截至本条的对话累计值；
+        // 默认显示的是本条消息自己的用量。用户消息无 usage，天然不参与累加。
         val cumulativeUsages = remember(conversation.messageNodes) {
             var acc = TokenUsage()
             conversation.messageNodes.map { node ->

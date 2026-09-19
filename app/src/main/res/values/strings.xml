@@ -256,6 +256,7 @@
   <string name="chat_message_tool_search_web">Search web: %1$s</string>
   <string name="chat_message_tool_submit">Submit</string>
   <string name="chat_message_toggle_file_path">Toggle full path</string>
+  <string name="chat_message_toggle_token_scope">Toggle token scope</string>
   <string name="chat_message_copied_path">Path copied to clipboard</string>
   <string name="chat_page_cancel">Cancel</string>
   <string name="chat_page_check_fast_model_settings">Check fast model settings</string>
@@ -720,10 +721,8 @@
   <string name="setting_display_page_show_model_name_title">Show Model Name</string>
   <string name="setting_display_page_show_thinking_content_desc">Whether to expand and show the thinking process by default during generation</string>
   <string name="setting_display_page_show_thinking_content_title">Show Thinking Content</string>
-  <string name="setting_display_page_show_token_usage_desc">Display token usage and message count</string>
-  <string name="setting_display_page_show_token_usage_title">Show Token &amp; Context Stats</string>
-  <string name="setting_display_page_show_cumulative_token_usage_desc">Accumulate token usage across the conversation, showing each message\'s cumulative total up to that message, matching the totals shown in the provider dashboard</string>
-  <string name="setting_display_page_show_cumulative_token_usage_title">Show Cumulative Token Usage</string>
+  <string name="setting_display_page_show_token_usage_desc">Show this message\'s usage and timing (input, cached hits and percentage, output, average speed, duration) below it, with an action-bar toggle to switch to the cumulative totals up to that message</string>
+  <string name="setting_display_page_show_token_usage_title">Show Token Info Bar and Cumulative View</string>
   <string name="setting_display_page_show_updates_desc">Whether to display app update notifications</string>
   <string name="setting_display_page_show_updates_title">Show Updates</string>
   <string name="setting_display_page_show_user_avatar_desc">Whether to display user avatar in chat messages</string>
