@@ -222,6 +222,19 @@ fun SettingPreferencesUIPage(vm: SettingVM = koinViewModel()) {
                         },
                     )
                     item(
+                        headlineContent = { Text(stringResource(R.string.setting_display_page_show_current_context_title)) },
+                        supportingContent = { Text(stringResource(R.string.setting_display_page_show_current_context_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = displaySetting.showCurrentContext,
+                                enabled = displaySetting.showTokenUsage,
+                                onCheckedChange = {
+                                    updateDisplaySetting(displaySetting.copy(showCurrentContext = it))
+                                }
+                            )
+                        },
+                    )
+                    item(
                         headlineContent = { Text(stringResource(R.string.setting_display_page_show_thinking_content_title)) },
                         supportingContent = { Text(stringResource(R.string.setting_display_page_show_thinking_content_desc)) },
                         trailingContent = {

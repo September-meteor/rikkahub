@@ -19,9 +19,11 @@ import androidx.compose.ui.unit.dp
 import kotlinx.datetime.toJavaLocalDateTime
 import me.rerere.ai.core.TokenUsage
 import me.rerere.ai.core.cachedPercent
+import me.rerere.ai.registry.ModelRegistry
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.displayToolDurationMs
 import me.rerere.ai.ui.hasToolRounds
+import me.rerere.ai.ui.lastRequestUsage
 import me.rerere.ai.ui.totalCompletionTokens
 import me.rerere.ai.ui.totalGenerationDurationMs
 import me.rerere.ai.ui.totalUsage
@@ -30,10 +32,15 @@ import me.rerere.hugeicons.stroke.Clock02
 import me.rerere.hugeicons.stroke.Download04
 import me.rerere.hugeicons.stroke.Upload02
 import me.rerere.hugeicons.stroke.Zap
+import me.rerere.rikkahub.data.datastore.findModelById
+import me.rerere.rikkahub.ui.components.ui.icons.ContextBatteryIcon
 import me.rerere.rikkahub.ui.context.LocalSettings
 import me.rerere.rikkahub.utils.formatNumber
 import me.rerere.rikkahub.utils.toFixed
 import java.time.Duration
+
+/** 内置 registry 查不到模型上下文上限时的兜底值（可在将来由"模型设置里手填上限"覆盖） */
+private const val DEFAULT_CONTEXT_LIMIT = 1_000_000
 
 /**
  * 显示消息的技术统计信息（如 token 使用量）
@@ -54,6 +61,7 @@ fun ChatMessageNerdLine(
     showCumulativeUsage: Boolean = false,
 ) {
     val settings = LocalSettings.current.displaySetting
+    val appSettings = LocalSettings.current
 
     ProvideTextStyle(MaterialTheme.typography.labelSmall.copy(color = color)) {
         CompositionLocalProvider(LocalContentColor provides color) {
@@ -64,34 +72,62 @@ fun ChatMessageNerdLine(
             ) {
                 val usage = message.usage
                 if (!message.isContextSummary && settings.showTokenUsage && usage != null) {
-                    // 默认显示本条消息自己的用量（输入/缓存取最后一次请求，输出取各轮之和）；
+                    // 默认显示本条消息请求的用量（输入口径由「显示当前上下文」决定）；
                     // 开关开启后，可用消息操作栏的按钮切到"对话累计"（截至本条，匹配官方控制台口径）；
                     // 生成中固定显示本条消息的实时消耗（按钮不生效）。
-                    // 「单次」口径：本条消息自己的用量。
-                    // 输入/缓存即最后一次请求的值，输出取各轮之和；无轮次明细时与原值一致。
+                    // 模型上下文上限：先查内置 registry（按消息记录的模型 id），查不到用兜底值（将来可由模型设置覆盖）
+                    val contextLimit = message.modelId
+                        ?.let { appSettings.providers.findModelById(it) }
+                        ?.modelId
+                        ?.let { ModelRegistry.MODEL_CONTEXT_LENGTH.getData(it) }
+                        ?: DEFAULT_CONTEXT_LIMIT
+                    // 「单次」口径：本条消息请求的用量。
+                    // 输入：默认取最后一次请求的 prompt；「显示当前上下文」开启时再加上本条消息的输出
+                    //（即截止当前消息的上下文规模）。缓存取最后一次请求的 cached（分母就是屏幕上这个输入），
+                    // 输出取各轮 completion 之和；无轮次明细（旧数据）时与原值一致。
                     val singleUsage = usage.let { live ->
+                        val lastRequest = message.lastRequestUsage() ?: live
+                        val input = lastRequest.promptTokens +
+                            if (settings.showCurrentContext) lastRequest.completionTokens else 0
                         val output = message.totalCompletionTokens()
                         live.copy(
+                            promptTokens = input,
+                            cachedTokens = lastRequest.cachedTokens,
                             completionTokens = output,
-                            totalTokens = live.promptTokens + output,
+                            totalTokens = input + output,
                         )
                     }
                     val displayUsage = when {
                         isGenerating -> message.totalUsage() ?: usage
                         // 按钮选中：截至本条消息的对话累计
                         showCumulativeUsage -> cumulativeUsage ?: singleUsage
-                        // 默认：本条消息自己的用量（输入/缓存取最后一次请求，输出取各轮之和）
+                        // 默认：本条消息请求的用量（输入口径由「显示当前上下文」决定）
                         else -> singleUsage
                     }
+                    // 累计视图与生成中显示的是各轮输入之和，对模型窗口上限没有意义，仍用原图标
+                    val showContextBattery = settings.showCurrentContext &&
+                        !showCumulativeUsage &&
+                        !isGenerating
                     // Input tokens
                     StatsItem(
                         icon = {
-                            Icon(
-                                imageVector = HugeIcons.Upload02,
-                                contentDescription = "Input",
-                                tint = color,
-                                modifier = Modifier.size(12.dp)
-                            )
+                            if (showContextBattery) {
+                                // 输入位置画成电池刻度：实心=已用上下文，细线=缓存命中位置
+                                ContextBatteryIcon(
+                                    usedTokens = displayUsage.promptTokens,
+                                    cachedTokens = displayUsage.cachedTokens,
+                                    limitTokens = contextLimit,
+                                    color = color,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = HugeIcons.Upload02,
+                                    contentDescription = "Input",
+                                    tint = color,
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
                         },
                         content = {
                             Text(text = "${displayUsage.promptTokens.formatNumber()} tokens")

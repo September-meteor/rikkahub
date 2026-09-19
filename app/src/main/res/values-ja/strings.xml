@@ -679,6 +679,8 @@
   <string name="setting_display_page_show_thinking_content_desc">生成中に思考プロセスをデフォルトで展開して表示するかどうか</string>
   <string name="setting_display_page_show_thinking_content_title">思考内容を表示</string>
   <string name="setting_display_page_show_token_usage_desc">各メッセージの下に使用量と所要時間（入力、キャッシュヒットと割合、出力、平均速度、所要時間）を表示し、操作バーのボタンでそのメッセージ時点までの累計表示に切り替えられます</string>
+  <string name="setting_display_page_show_current_context_title">現在のコンテキストを表示</string>
+  <string name="setting_display_page_show_current_context_desc">オンにすると、情報バーの入力はそのメッセージ時点までのコンテキスト量（そのメッセージ自身を含む）を表示します</string>
   <string name="setting_display_page_show_token_usage_title">Token情報バーと累計ビューを表示</string>
   <string name="setting_display_page_show_updates_desc">アプリのアップデート通知を表示するかどうか</string>
   <string name="setting_display_page_show_updates_title">アップデートを表示</string>

@@ -50,6 +50,7 @@ import me.rerere.ai.ui.finishPendingTools
 import me.rerere.ai.ui.finishReasoning
 import me.rerere.ai.ui.isEmptyInputMessage
 import me.rerere.ai.ui.totalUsage
+import me.rerere.ai.ui.lastRequestUsage
 import me.rerere.ai.ui.totalCompletionTokens
 import me.rerere.ai.ui.totalGenerationDurationMs
 import me.rerere.ai.ui.totalToolDurationMs
@@ -1246,7 +1247,7 @@ class ChatService(
     /**
      * 一次生成结束后的用量报告（写进请求日志）：逐条请求明细 ＋「单次」显示值的计算方式与结果。
      *
-     * 取值与界面用的是同一套函数（[totalCompletionTokens] /
+     * 取值与界面用的是同一套函数（[lastRequestUsage] / [totalCompletionTokens] /
      * [totalGenerationDurationMs] / [displayToolDurationMs]），避免日志与界面口径漂移。
      */
     private fun messageUsageReport(message: UIMessage): String = buildString {
@@ -1259,10 +1260,13 @@ class ChatService(
                     "toolMs=${entry.toolDurationMs ?: "-"}"
             )
         }
+        val lastRequest = message.lastRequestUsage()
         val output = message.totalCompletionTokens()
+        val requestInput = lastRequest?.promptTokens ?: 0
+        val contextInput = requestInput + (lastRequest?.completionTokens ?: 0)
         appendLine(
-            "  单次显示: 输入=${message.usage?.promptTokens ?: 0}（最后一次请求）, " +
-                "缓存=${message.usage?.cachedTokens ?: 0}（最后一次请求）, " +
+            "  单次显示: 输入=$requestInput（最后一次请求）或 $contextInput（显示当前上下文时）, " +
+                "缓存=${lastRequest?.cachedTokens ?: 0}（最后一次请求）, " +
                 "输出=$output（各轮 completion 之和）"
         )
         val wallMs = message.finishedAt?.let { finished ->
@@ -1275,17 +1279,23 @@ class ChatService(
         // 工具执行耗时：优先用各轮记录值（不含等人）；旧数据回退「总时长 − 生成」
         val recordedToolMs = message.totalToolDurationMs()
         val toolMs = message.displayToolDurationMs()
-        val otherMs = (wallMs - generationMs - toolMs).coerceAtLeast(0L)
+        // 严格恒等：墙钟 = 生成 ＋ 工具 ＋ 偶然误差。最后一项是残差：生成与工具各自独立
+        // 计时、各自截断到毫秒，"等待/收尾"与"测量误差"无法分开测；残差允许为负。
+        // 数值本身可判读：几毫秒就是误差，秒级以上一定有等待（人不可能在毫秒内完成审批/追问）。
         appendLine(
             "  时间: ${(generationMs / 1000f).toFixed(1)}s" +
                 (if (entries.size > 1) "(+${(toolMs / 1000f).toFixed(1)}s)" else "") +
                 "（生成=ΣgenMs；工具=" +
-                (if (recordedToolMs != null) "Σ各轮工具执行耗时，不含审批/追问等待" else "总时长−ΣgenMs，旧数据无记录") +
+                when {
+                    entries.size <= 1 -> "无工具调用"
+                    recordedToolMs != null -> "Σ各轮工具执行耗时，不含审批/追问等待"
+                    else -> "总时长−ΣgenMs（旧数据无记录）"
+                } +
                 "）"
         )
+        val gapMs = wallMs - generationMs - toolMs
         append(
-            "  自检: 总时长(${wallMs}ms) = ΣgenMs(${generationMs}ms) ＋ 工具(${toolMs}ms) ＋ 其他空档(${otherMs}ms) " +
-                (if (generationMs + toolMs + otherMs == wallMs) "✓一致" else "✗不一致")
+            "  时间核对: 墙钟(${wallMs}ms) = 生成(${generationMs}ms) ＋ 工具(${toolMs}ms) ＋ 偶然误差(${gapMs}ms)"
         )
     }
 

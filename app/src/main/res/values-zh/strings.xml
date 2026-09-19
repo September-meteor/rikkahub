@@ -715,6 +715,8 @@
   <string name="setting_display_page_show_thinking_content_desc">是否在生成过程中默认展开并显示思考过程</string>
   <string name="setting_display_page_show_thinking_content_title">显示思考内容</string>
   <string name="setting_display_page_show_token_usage_desc">在消息下方显示本条消息的用量与耗时（输入、缓存命中及百分比、输出、平均速度、耗时），并可通过操作栏的按钮切换到截至该条的对话累计</string>
+  <string name="setting_display_page_show_current_context_title">显示当前上下文</string>
+  <string name="setting_display_page_show_current_context_desc">开启后，信息栏输入位置改为显示截止当前消息的上下文规模，即包含当前消息本身</string>
   <string name="setting_display_page_show_token_usage_title">显示Token信息栏与累计视图</string>
   <string name="setting_display_page_show_updates_desc">是否显示应用更新通知</string>
   <string name="setting_display_page_show_updates_title">显示更新</string>

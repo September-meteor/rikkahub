@@ -535,6 +535,14 @@ fun UIMessage.totalGenerationDurationMs(): Long {
     return usageEntries.sumOf { it.durationMs }
 }
 
+/**
+ * 该消息「最近一次请求」的用量（工具循环的最后一轮）。
+ *
+ * 每一轮的 prompt 都会把上一轮的工具结果算进来，所以最后一轮代表"这条消息结束时模型看到的上下文规模"。
+ * 无轮次明细（旧数据 / 第一轮流式中）时回退单次 [UIMessage.usage]。
+ */
+fun UIMessage.lastRequestUsage(): TokenUsage? =
+    usageEntries.lastOrNull()?.tokens ?: usage
 
 /**
  * 各轮工具**执行**耗时之和（毫秒，不含审批 / 追问的等待）。

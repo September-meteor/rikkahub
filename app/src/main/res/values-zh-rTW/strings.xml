@@ -679,6 +679,8 @@
   <string name="setting_display_page_show_thinking_content_desc">是否在生成時預設展開並顯示思考過程</string>
   <string name="setting_display_page_show_thinking_content_title">顯示思考內容</string>
   <string name="setting_display_page_show_token_usage_desc">在訊息下方顯示本條訊息的用量與耗時（輸入、快取命中及百分比、輸出、平均速度、耗時），並可透過操作列的按鈕切換到截至該條訊息的累計檢視</string>
+  <string name="setting_display_page_show_current_context_title">顯示當前上下文</string>
+  <string name="setting_display_page_show_current_context_desc">開啟後，資訊欄輸入位置改為顯示截至當前訊息的上下文規模，即包含當前訊息本身</string>
   <string name="setting_display_page_show_token_usage_title">顯示Token資訊欄與累計檢視</string>
   <string name="setting_display_page_show_updates_desc">是否顯示應用更新通知</string>
   <string name="setting_display_page_show_updates_title">顯示更新</string>

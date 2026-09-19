@@ -722,6 +722,8 @@
   <string name="setting_display_page_show_thinking_content_desc">Whether to expand and show the thinking process by default during generation</string>
   <string name="setting_display_page_show_thinking_content_title">Show Thinking Content</string>
   <string name="setting_display_page_show_token_usage_desc">Show this message\'s usage and timing (input, cached hits and percentage, output, average speed, duration) below it, with an action-bar toggle to switch to the cumulative totals up to that message</string>
+  <string name="setting_display_page_show_current_context_title">Show Current Context</string>
+  <string name="setting_display_page_show_current_context_desc">When on, the info bar\'s input shows the context size up to and including this message; when off it shows the last request\'s input only</string>
   <string name="setting_display_page_show_token_usage_title">Show Token Info Bar and Cumulative View</string>
   <string name="setting_display_page_show_updates_desc">Whether to display app update notifications</string>
   <string name="setting_display_page_show_updates_title">Show Updates</string>

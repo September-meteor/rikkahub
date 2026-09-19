@@ -679,6 +679,8 @@
   <string name="setting_display_page_show_thinking_content_desc">생성 중 기본적으로 사고 과정을 펼쳐서 표시할지 여부</string>
   <string name="setting_display_page_show_thinking_content_title">생각 내용 표시</string>
   <string name="setting_display_page_show_token_usage_desc">각 메시지 아래에 해당 메시지의 사용량과 소요 시간(입력, 캐시 적중 및 비율, 출력, 평균 속도, 소요 시간)을 표시하고, 작업 표시줄의 버튼으로 해당 메시지까지의 누적 보기로 전환할 수 있습니다</string>
+  <string name="setting_display_page_show_current_context_title">현재 컨텍스트 표시</string>
+  <string name="setting_display_page_show_current_context_desc">켜면 정보 표시줄의 입력이 해당 메시지까지의 컨텍스트 크기(해당 메시지 자체 포함)를 표시합니다</string>
   <string name="setting_display_page_show_token_usage_title">토큰 정보 표시줄과 누적 보기 표시</string>
   <string name="setting_display_page_show_updates_desc">앱 업데이트 알림을 표시할지 여부</string>
   <string name="setting_display_page_show_updates_title">업데이트 표시</string>

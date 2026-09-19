@@ -679,6 +679,8 @@
   <string name="setting_display_page_show_thinking_content_desc">Расширять и показывать процесс мышления по умолчанию во время генерации</string>
   <string name="setting_display_page_show_thinking_content_title">Показывать содержание размышлений</string>
   <string name="setting_display_page_show_token_usage_desc">Под каждым сообщением показывать использование и время этого сообщения (вход, попадания в кэш и процент, выход, средняя скорость, длительность); кнопка на панели действий переключает на суммарные значения на момент этого сообщения.</string>
+  <string name="setting_display_page_show_current_context_title">Показывать текущий контекст</string>
+  <string name="setting_display_page_show_current_context_desc">Если включено, в панели вместо входных токенов показывается размер контекста на момент этого сообщения (включая само сообщение)</string>
   <string name="setting_display_page_show_token_usage_title">Показывать панель токенов и суммарный вид</string>
   <string name="setting_display_page_show_updates_desc">Отображать ли уведомления об обновлениях приложения</string>
   <string name="setting_display_page_show_updates_title">Показывать обновления</string>
