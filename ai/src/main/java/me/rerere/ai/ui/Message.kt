@@ -2,6 +2,7 @@ package me.rerere.ai.ui
 
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -532,4 +533,37 @@ fun UIMessage.totalCompletionTokens(): Int {
 fun UIMessage.totalGenerationDurationMs(): Long {
     if (usageEntries.isEmpty()) return 0L
     return usageEntries.sumOf { it.durationMs }
+}
+
+
+/**
+ * 各轮工具**执行**耗时之和（毫秒，不含审批 / 追问的等待）。
+ *
+ * 没有跑工具的那一轮按 0 计（最后一轮出最终回答时本来就不会执行工具），
+ * 只有当整条消息一条记录都没有（旧数据）时才返回 null，调用方自行回退。
+ */
+fun UIMessage.totalToolDurationMs(): Long? {
+    if (usageEntries.isEmpty()) return null
+    if (usageEntries.all { it.toolDurationMs == null }) return null
+    return usageEntries.sumOf { it.toolDurationMs ?: 0L }
+}
+
+/** 这条消息是否跑过工具（工具循环产生了额外的请求轮次）。单次与累计视图共用这一条判据。 */
+fun UIMessage.hasToolRounds(): Boolean = usageEntries.size > 1
+
+/**
+ * 展示用的工具执行耗时（毫秒）：没有工具轮次时为 0。
+ *
+ * 优先用各轮记录值（只含工具真正执行的耗时，不含审批 / 追问等待）；旧数据没有记录时，
+ * 回退为「消息总时长 − 各轮生成耗时」。单次视图、累计视图与日志都走这一个函数，保证口径一致。
+ */
+fun UIMessage.displayToolDurationMs(): Long {
+    if (!hasToolRounds()) return 0L
+    totalToolDurationMs()?.let { return it }
+    val zone = TimeZone.currentSystemDefault()
+    val wallMs = finishedAt?.let { finished ->
+        (finished.toInstant(zone) - createdAt.toInstant(zone)).inWholeMilliseconds
+    } ?: 0L
+    val generationMs = totalGenerationDurationMs().takeIf { it > 0 } ?: wallMs
+    return (wallMs - generationMs).coerceAtLeast(0L)
 }

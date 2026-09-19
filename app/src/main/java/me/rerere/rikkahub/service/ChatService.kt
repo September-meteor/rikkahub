@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.datetime.toJavaLocalDateTime
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -49,6 +50,10 @@ import me.rerere.ai.ui.finishPendingTools
 import me.rerere.ai.ui.finishReasoning
 import me.rerere.ai.ui.isEmptyInputMessage
 import me.rerere.ai.ui.totalUsage
+import me.rerere.ai.ui.totalCompletionTokens
+import me.rerere.ai.ui.totalGenerationDurationMs
+import me.rerere.ai.ui.totalToolDurationMs
+import me.rerere.ai.ui.displayToolDurationMs
 import me.rerere.common.android.Logging
 import me.rerere.rikkahub.AppScope
 import me.rerere.rikkahub.R
@@ -102,6 +107,8 @@ import me.rerere.rikkahub.data.repository.WorkspaceRepository
 import me.rerere.rikkahub.web.BadRequestException
 import me.rerere.rikkahub.web.NotFoundException
 import me.rerere.rikkahub.utils.applyPlaceholders
+import me.rerere.rikkahub.utils.toFixed
+import java.time.Duration
 import java.time.Instant
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
@@ -789,6 +796,11 @@ class ChatService(
                 )
                 updateConversation(conversationId, updatedConversation)
 
+                // 请求日志：本条消息的每次请求明细 ＋「单次」显示值的计算方式与结果
+                updatedConversation.currentMessages.lastOrNull()
+                    ?.takeIf { it.role == MessageRole.ASSISTANT }
+                    ?.let { message -> Logging.log(TAG, messageUsageReport(message)) }
+
                 // 后台变更扫描结果回填: 模型输出回复期间 find 已在后台完成,
                 // 这里把该工作区本轮的变更挂到本轮最后一条助手回复消息的 metadata 上
                 try {
@@ -1230,6 +1242,52 @@ class ChatService(
     }
 
     // ---- 对话状态更新 ----
+
+    /**
+     * 一次生成结束后的用量报告（写进请求日志）：逐条请求明细 ＋「单次」显示值的计算方式与结果。
+     *
+     * 取值与界面用的是同一套函数（[totalCompletionTokens] /
+     * [totalGenerationDurationMs] / [displayToolDurationMs]），避免日志与界面口径漂移。
+     */
+    private fun messageUsageReport(message: UIMessage): String = buildString {
+        val entries = message.usageEntries
+        appendLine("usage: role=${message.role}, 轮数=${entries.size}")
+        entries.forEachIndexed { index, entry ->
+            appendLine(
+                "  req#${index + 1}: prompt=${entry.tokens.promptTokens}, cached=${entry.tokens.cachedTokens}, " +
+                    "completion=${entry.tokens.completionTokens}, genMs=${entry.durationMs}, " +
+                    "toolMs=${entry.toolDurationMs ?: "-"}"
+            )
+        }
+        val output = message.totalCompletionTokens()
+        appendLine(
+            "  单次显示: 输入=${message.usage?.promptTokens ?: 0}（最后一次请求）, " +
+                "缓存=${message.usage?.cachedTokens ?: 0}（最后一次请求）, " +
+                "输出=$output（各轮 completion 之和）"
+        )
+        val wallMs = message.finishedAt?.let { finished ->
+            Duration.between(
+                message.createdAt.toJavaLocalDateTime(),
+                finished.toJavaLocalDateTime(),
+            ).toMillis()
+        } ?: 0L
+        val generationMs = message.totalGenerationDurationMs().takeIf { it > 0 } ?: wallMs
+        // 工具执行耗时：优先用各轮记录值（不含等人）；旧数据回退「总时长 − 生成」
+        val recordedToolMs = message.totalToolDurationMs()
+        val toolMs = message.displayToolDurationMs()
+        val otherMs = (wallMs - generationMs - toolMs).coerceAtLeast(0L)
+        appendLine(
+            "  时间: ${(generationMs / 1000f).toFixed(1)}s" +
+                (if (entries.size > 1) "(+${(toolMs / 1000f).toFixed(1)}s)" else "") +
+                "（生成=ΣgenMs；工具=" +
+                (if (recordedToolMs != null) "Σ各轮工具执行耗时，不含审批/追问等待" else "总时长−ΣgenMs，旧数据无记录") +
+                "）"
+        )
+        append(
+            "  自检: 总时长(${wallMs}ms) = ΣgenMs(${generationMs}ms) ＋ 工具(${toolMs}ms) ＋ 其他空档(${otherMs}ms) " +
+                (if (generationMs + toolMs + otherMs == wallMs) "✓一致" else "✗不一致")
+        )
+    }
 
     private fun updateConversation(conversationId: Uuid, conversation: Conversation) {
         if (conversation.id != conversationId) return

@@ -235,6 +235,8 @@ class GenerationLoop(
 
             // Handle tools (execute approved tools, handle denied tools)
             val executedTools = arrayListOf<UIMessagePart.Tool>()
+            // 只统计工具真正执行的耗时：审批、追问等"等人"的空档发生在循环中断期间，不在这个区间里
+            val toolExecStartedAt = Clock.System.now()
             toolsToProcess.forEach { tool ->
                 when (tool.approvalState) {
                     is ToolApprovalState.Denied -> {
@@ -315,6 +317,16 @@ class GenerationLoop(
             if (executedTools.isEmpty()) {
                 // No results to add (all tools were pending)
                 break
+            }
+
+            // 记录这一轮工具的执行耗时（累加；等人空档不计）
+            if (usageEntries.isNotEmpty()) {
+                val toolExecDurationMs = (Clock.System.now() - toolExecStartedAt).inWholeMilliseconds
+                val lastIndex = usageEntries.lastIndex
+                val lastEntry = usageEntries[lastIndex]
+                usageEntries[lastIndex] = lastEntry.copy(
+                    toolDurationMs = (lastEntry.toolDurationMs ?: 0L) + toolExecDurationMs,
+                )
             }
 
             // Update last message with executed tools (NOT create TOOL message)

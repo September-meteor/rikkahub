@@ -13,11 +13,15 @@ data class TokenUsage(
 
 /**
  * 一次 API 请求（工具循环中的一轮）的 Token 用量，以及该次请求的纯生成耗时（毫秒，不含工具执行）。
+ *
+ * [toolDurationMs] 是该轮之后**工具真正执行**的耗时（毫秒）：只覆盖工具执行本身，
+ * 不含审批 / 追问等"等人"的空档（那段时间不在计时区间内）。旧数据为 null，调用方需自行回退。
  */
 @Serializable
 data class UsageEntry(
     val tokens: TokenUsage,
     val durationMs: Long,
+    val toolDurationMs: Long? = null,
 )
 
 fun TokenUsage?.merge(other: TokenUsage): TokenUsage {

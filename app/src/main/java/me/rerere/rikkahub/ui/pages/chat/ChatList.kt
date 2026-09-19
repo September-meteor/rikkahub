@@ -90,6 +90,9 @@ import kotlinx.coroutines.launch
 import me.rerere.ai.core.TokenUsage
 import me.rerere.ai.core.sum
 import me.rerere.ai.ui.UIMessage
+import me.rerere.ai.ui.displayToolDurationMs
+import me.rerere.ai.ui.hasToolRounds
+import me.rerere.ai.ui.totalGenerationDurationMs
 import me.rerere.ai.ui.totalUsage
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.datastore.Settings
@@ -321,6 +324,21 @@ private fun ChatListNormal(
             }
         }
 
+        // 累计口径的时间：截至每条的「生成耗时合计 / 工具执行耗时合计」，以及截至本条是否跑过工具。
+        // 只累加带轮次明细的消息（更老的消息没有明细，不计入，避免把墙钟空闲混进来）。
+        val cumulativeDurations = remember(conversation.messageNodes) {
+            var generationMs = 0L
+            var toolMs = 0L
+            var toolRounds = false
+            conversation.messageNodes.map { node ->
+                val message = node.messages[node.selectIndex]
+                generationMs += message.totalGenerationDurationMs()
+                toolMs += message.displayToolDurationMs()
+                if (message.hasToolRounds()) toolRounds = true
+                Triple(generationMs, toolMs, toolRounds)
+            }
+        }
+
         ChatFontProvider(displaySetting = settings.displaySetting) {
             LazyColumn(
                 state = state,
@@ -355,6 +373,9 @@ private fun ChatListNormal(
                             assistant = assistant,
                             conversationId = conversation.id.toString(),
                             cumulativeUsage = cumulativeUsages.getOrNull(index),
+                            cumulativeGenerationMs = cumulativeDurations.getOrNull(index)?.first,
+                            cumulativeToolMs = cumulativeDurations.getOrNull(index)?.second,
+                            cumulativeToolRounds = cumulativeDurations.getOrNull(index)?.third == true,
                             loading = loading && index == lastMessageIndex,
                             onRegenerate = {
                                 onRegenerate(node.currentMessage)

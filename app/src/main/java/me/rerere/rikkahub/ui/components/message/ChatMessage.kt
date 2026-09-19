@@ -112,6 +112,11 @@ fun ChatMessage(
     assistant: Assistant? = null,
     conversationId: String? = null,
     cumulativeUsage: TokenUsage? = null,
+    /** 累计口径的耗时（截至本条）：生成耗时合计 / 工具执行耗时合计，毫秒；null 表示调用方未提供 */
+    cumulativeGenerationMs: Long? = null,
+    cumulativeToolMs: Long? = null,
+    /** 累计口径下、截至本条是否跑过工具（与单次视图共用 hasToolRounds 判据） */
+    cumulativeToolRounds: Boolean = false,
     lastMessage: Boolean = false,
     onFork: () -> Unit,
     onRegenerate: () -> Unit,
@@ -318,6 +323,9 @@ fun ChatMessage(
             ChatMessageNerdLine(
                 message = message,
                 cumulativeUsage = cumulativeUsage,
+                cumulativeGenerationMs = cumulativeGenerationMs,
+                cumulativeToolMs = cumulativeToolMs,
+                cumulativeToolRounds = cumulativeToolRounds,
                 isGenerating = loading,
             )
         }
