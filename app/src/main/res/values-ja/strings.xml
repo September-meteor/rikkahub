@@ -908,6 +908,8 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="setting_provider_page_import_service_account_json">サービスアカウントJSONをインポート</string>
   <string name="setting_provider_page_import_success">インポートに成功しました</string>
   <string name="setting_provider_page_input_modality">入力モダリティ</string>
+  <string name="setting_provider_page_context_length">コンテキスト上限</string>
+  <string name="setting_provider_page_context_length_hint">空欄の場合は内蔵モデル表から判定します。数字のみ入力できます</string>
   <string name="setting_provider_page_location">場所（例：us-central1）</string>
   <string name="setting_provider_page_model_count">%dモデル</string>
   <string name="setting_provider_page_model_display_name">モデル表示名</string>

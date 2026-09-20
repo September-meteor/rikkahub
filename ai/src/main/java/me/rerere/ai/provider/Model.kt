@@ -16,6 +16,8 @@ data class Model(
     val outputModalities: List<Modality> = listOf(Modality.TEXT),
     val abilities: List<ModelAbility> = emptyList(),
     val tools: Set<BuiltInTools> = emptySet(),
+    /** 用户在模型设置里填写的上下文上限（tokens）；null 表示未填，取值时改走内置模型表与兜底值 */
+    val contextLength: Int? = null,
     val providerOverwrite: ProviderSetting? = null,
     // 实时 Token 价格：时段价格列表（按顺序第一个命中生效）
     val priceSlots: List<PriceTimeSlot> = emptyList(),

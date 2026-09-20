@@ -908,6 +908,8 @@
   <string name="setting_provider_page_import_service_account_json">Импорт JSON-файла служебной учётной записи</string>
   <string name="setting_provider_page_import_success">Импорт выполнен успешно</string>
   <string name="setting_provider_page_input_modality">Режим ввода</string>
+  <string name="setting_provider_page_context_length">Лимит контекста</string>
+  <string name="setting_provider_page_context_length_hint">Оставьте пустым, чтобы использовать встроенную таблицу моделей; только цифры</string>
   <string name="setting_provider_page_location">Расположение (например, us-central1)</string>
   <string name="setting_provider_page_model_count">%1$d моделей</string>
   <string name="setting_provider_page_model_display_name">Отображаемое имя модели</string>

@@ -39,7 +39,7 @@ import me.rerere.rikkahub.utils.formatNumber
 import me.rerere.rikkahub.utils.toFixed
 import java.time.Duration
 
-/** 内置 registry 查不到模型上下文上限时的兜底值（可在将来由"模型设置里手填上限"覆盖） */
+/** 内置 registry 查不到模型上下文上限、模型设置里也没填时的兜底值 */
 private const val DEFAULT_CONTEXT_LIMIT = 1_000_000
 
 /**
@@ -75,11 +75,12 @@ fun ChatMessageNerdLine(
                     // 默认显示本条消息请求的用量（输入口径由「显示当前上下文」决定）；
                     // 开关开启后，可用消息操作栏的按钮切到"对话累计"（截至本条，匹配官方控制台口径）；
                     // 生成中固定显示本条消息的实时消耗（按钮不生效）。
-                    // 模型上下文上限：先查内置 registry（按消息记录的模型 id），查不到用兜底值（将来可由模型设置覆盖）
+                    // 模型上下文上限：模型设置里填的值 → 内置 registry（按消息记录的模型 id）→ 兜底值
                     val contextLimit = message.modelId
-                        ?.let { appSettings.providers.findModelById(it) }
-                        ?.modelId
-                        ?.let { ModelRegistry.MODEL_CONTEXT_LENGTH.getData(it) }
+                        ?.let { appSettings.providers.findModelById(it)?.contextLength }
+                        ?: message.modelId
+                            ?.let { appSettings.providers.findModelById(it)?.modelId }
+                            ?.let { ModelRegistry.MODEL_CONTEXT_LENGTH.getData(it) }
                         ?: DEFAULT_CONTEXT_LIMIT
                     // 「单次」口径：本条消息请求的用量。
                     // 输入：默认取最后一次请求的 prompt；「显示当前上下文」开启时再加上本条消息的输出

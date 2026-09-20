@@ -906,6 +906,8 @@
   <string name="setting_provider_page_import_service_account_json">匯入服務帳戶 JSON</string>
   <string name="setting_provider_page_import_success">匯入成功</string>
   <string name="setting_provider_page_input_modality">輸入模態</string>
+  <string name="setting_provider_page_context_length">上下文上限</string>
+  <string name="setting_provider_page_context_length_hint">留空則依內建模型表辨識；只能填純數字</string>
   <string name="setting_provider_page_location">位置（例如 us-central1）</string>
   <string name="setting_provider_page_model_count">%d個模型</string>
   <string name="setting_provider_page_model_display_name">模型顯示名稱</string>

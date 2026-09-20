@@ -607,6 +607,40 @@ private fun ModelSettingsForm(
                             normalizeOnBlur = { it.trim() },
                         )
 
+                        val contextLengthState = rememberTextFieldState(
+                            initialText = model.contextLength?.toString() ?: ""
+                        )
+                        val contextLengthInvalid = contextLengthState.text.toString().trim()
+                            .let { it.isNotEmpty() && it.toIntOrNull() == null }
+                        ManagedTextField(
+                            state = contextLengthState,
+                            modifier = Modifier.fillMaxWidth(),
+                            label = { Text(stringResource(R.string.setting_provider_page_context_length)) },
+                            placeholder = { Text("1000000") },
+                            supportingText = { Text(stringResource(R.string.setting_provider_page_context_length_hint)) },
+                            isError = contextLengthInvalid,
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            persistDebounceMs = 300,
+                            onPersist = { text ->
+                                // 非法输入（含非数字字符）不写入，保留原值；留空表示不填
+                                val trimmed = text.trim()
+                                if (trimmed.isEmpty()) {
+                                    onModelChange(model.copy(contextLength = null))
+                                } else {
+                                    trimmed.toIntOrNull()?.let { onModelChange(model.copy(contextLength = it)) }
+                                }
+                            },
+                            normalizeOnBlur = { text ->
+                                val trimmed = text.trim()
+                                when {
+                                    trimmed.isEmpty() -> ""                                  // 留空：表示不填
+                                    trimmed.toIntOrNull() != null -> trimmed                 // 合法：原样保留
+                                    else -> model.contextLength?.toString() ?: ""            // 非法：回滚为既有值
+                                }
+                            },
+                        )
+
                         ModelTypeSelector(
                             selectedType = model.type,
                             onTypeSelected = {
