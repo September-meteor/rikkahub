@@ -26,6 +26,18 @@ interface Provider<T : ProviderSetting> {
         params: TextGenerationParams,
     ): TextGenerationResult
 
+    /**
+     * 统计一段内容的 token 数（含系统提示词与工具定义），用于压缩历史时的折算估算。
+     * 默认不支持，调用方捕获异常后回退本地 tokenizer。
+     */
+    suspend fun countTokens(
+        providerSetting: T,
+        messages: List<UIMessage>,
+        params: TextGenerationParams,
+    ): Int {
+        error("Token counting is not supported")
+    }
+
     suspend fun streamText(
         providerSetting: T,
         messages: List<UIMessage>,

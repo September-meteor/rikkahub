@@ -15,6 +15,18 @@ import kotlin.math.roundToInt
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 
+/**
+ * 压缩折算后的显示值：压缩发生时，只折算"当时那条最新的助手消息"。
+ *
+ * 输入/缓存按"假设这条消息生成在压缩后的历史上"估算；输出不在这里（它跟历史无关，仍是真实值）。
+ * 与真实记录（[UIMessage.usage] / [UIMessage.usageEntries]）分开存，累计口径一律用真实值。
+ */
+@Serializable
+data class CompressedUsageEstimate(
+    val promptTokens: Int,
+    val cachedTokens: Int,
+)
+
 // 公共消息抽象, 具体的Provider实现会转换为API接口需要的DTO
 @Serializable
 data class UIMessage(
@@ -28,6 +40,8 @@ data class UIMessage(
     val modelId: Uuid? = null,
     val usage: TokenUsage? = null,
     val usageEntries: List<UsageEntry> = emptyList(),
+    /** 压缩折算后的显示值（只存在于压缩时那条最新助手消息上），与真实记录分开存 */
+    val compressedEstimate: CompressedUsageEstimate? = null,
     /** 「压缩对话历史」生成的摘要消息：`usage` 放的是被压缩掉的真实耗费（供累计），不显示用量行 */
     val isContextSummary: Boolean = false,
     val translation: String? = null,
@@ -543,6 +557,13 @@ fun UIMessage.totalGenerationDurationMs(): Long {
  */
 fun UIMessage.lastRequestUsage(): TokenUsage? =
     usageEntries.lastOrNull()?.tokens ?: usage
+
+/**
+ * 该消息**第一次请求**的输入/缓存：只有它的历史消息，不含这条消息自己。
+ * 压缩折算时用它做边界判据——它的第一次请求正好把被压缩段整段括住。
+ */
+fun UIMessage.firstRequestUsage(): TokenUsage? =
+    usageEntries.firstOrNull()?.tokens ?: usage
 
 /**
  * 各轮工具**执行**耗时之和（毫秒，不含审批 / 追问的等待）。

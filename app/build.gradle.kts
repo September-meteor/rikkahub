@@ -169,6 +169,9 @@ dependencies {
     implementation(libs.termux.terminal.view)
     implementation(libs.guava.listenablefuture)
 
+    // 压缩历史时内容 → token 的本地兜底计数
+    implementation(libs.jtokkit)
+
     // Compose
     implementation(libs.androidx.activity.compose)
     implementation(platform(libs.androidx.compose.bom))

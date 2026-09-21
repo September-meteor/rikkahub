@@ -88,18 +88,31 @@ fun ChatMessageNerdLine(
                     // 输出取各轮 completion 之和；无轮次明细（旧数据）时与原值一致。
                     val singleUsage = usage.let { live ->
                         val lastRequest = message.lastRequestUsage() ?: live
-                        val input = lastRequest.promptTokens +
+                        // 压缩折算过的那条消息用估算值（输入/缓存），其余一律用真实记录
+                        val estimate = message.compressedEstimate
+                        val input = (estimate?.promptTokens ?: lastRequest.promptTokens) +
                             if (settings.showCurrentContext) lastRequest.completionTokens else 0
                         val output = message.totalCompletionTokens()
                         live.copy(
                             promptTokens = input,
-                            cachedTokens = lastRequest.cachedTokens,
+                            cachedTokens = estimate?.cachedTokens ?: lastRequest.cachedTokens,
                             completionTokens = output,
                             totalTokens = input + output,
                         )
                     }
                     val displayUsage = when {
-                        isGenerating -> message.totalUsage() ?: usage
+                        // 生成中显示本条消息的实时消耗；压缩折算过的那条消息同样按折算值显示输入/缓存
+                        isGenerating -> (message.totalUsage() ?: usage).let { live ->
+                            val estimate = message.compressedEstimate
+                            if (estimate == null) {
+                                live
+                            } else {
+                                live.copy(
+                                    promptTokens = estimate.promptTokens,
+                                    cachedTokens = estimate.cachedTokens,
+                                )
+                            }
+                        }
                         // 按钮选中：截至本条消息的对话累计
                         showCumulativeUsage -> cumulativeUsage ?: singleUsage
                         // 默认：本条消息请求的用量（输入口径由「显示当前上下文」决定）

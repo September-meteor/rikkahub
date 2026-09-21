@@ -210,6 +210,43 @@ class GoogleProvider(private val client: OkHttpClient, context: Context? = null)
         )
     }
 
+    override suspend fun countTokens(
+        providerSetting: ProviderSetting.Google,
+        messages: List<UIMessage>,
+        params: TextGenerationParams,
+    ): Int = withContext(Dispatchers.IO) {
+        val requestBody = buildCompletionRequestBody(messages, params)
+
+        val url = buildUrl(
+            providerSetting = providerSetting,
+            path = if (providerSetting.vertexAI) {
+                "publishers/google/models/${params.model.modelId}:countTokens"
+            } else {
+                "models/${params.model.modelId}:countTokens"
+            }
+        )
+
+        val request = transformRequest(
+            providerSetting = providerSetting,
+            request = Request.Builder()
+                .url(url)
+                .headers(params.customHeaders.toHeaders())
+                .post(
+                    json.encodeToString(requestBody).toRequestBody("application/json".toMediaType())
+                )
+                .configureReferHeaders(providerSetting.baseUrl)
+                .build()
+        )
+
+        val response = client.newCall(request).await()
+        if (!response.isSuccessful) {
+            throw Exception("Failed to count tokens: ${response.code} ${response.body?.string()}")
+        }
+
+        json.parseToJsonElement(response.body?.string() ?: "").jsonObject["totalTokens"]
+            ?.jsonPrimitive?.intOrNull ?: 0
+    }
+
     override suspend fun streamText(
         providerSetting: ProviderSetting.Google,
         messages: List<UIMessage>,

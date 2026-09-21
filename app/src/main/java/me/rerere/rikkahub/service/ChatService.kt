@@ -37,6 +37,7 @@ import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.core.TokenUsage
+import me.rerere.ai.core.Tool
 import me.rerere.ai.core.sum
 import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
@@ -51,6 +52,7 @@ import me.rerere.ai.ui.finishReasoning
 import me.rerere.ai.ui.isEmptyInputMessage
 import me.rerere.ai.ui.totalUsage
 import me.rerere.ai.ui.lastRequestUsage
+import me.rerere.ai.ui.firstRequestUsage
 import me.rerere.ai.ui.totalCompletionTokens
 import me.rerere.ai.ui.totalGenerationDurationMs
 import me.rerere.ai.ui.totalToolDurationMs
@@ -61,7 +63,9 @@ import me.rerere.rikkahub.R
 import me.rerere.rikkahub.data.ai.GenerationChunk
 import me.rerere.rikkahub.data.ai.GenerationLoop
 import me.rerere.rikkahub.data.ai.TranslationHandler
+import me.rerere.rikkahub.data.ai.buildMemoryPrompt
 import me.rerere.rikkahub.data.ai.compress.ContextSizeEstimator
+import me.rerere.rikkahub.data.ai.compress.LocalTokenCounter
 import me.rerere.rikkahub.data.ai.prompts.DEFAULT_REASONING_TRANSLATE_SEPARATOR
 import me.rerere.rikkahub.data.datastore.ReasoningTranslateFallbackMode
 import me.rerere.rikkahub.data.ai.mcp.McpManager
@@ -1154,7 +1158,9 @@ class ChatService(
             return left + right
         }
 
-        suspend fun compressMessages(messages: List<UIMessage>): String {
+        data class SummaryChunk(val text: String, val usage: TokenUsage?, val reasoningText: String = "")
+
+        suspend fun compressMessages(messages: List<UIMessage>): SummaryChunk {
             val contentToCompress = messages.joinToString("\n\n") { it.summaryAsText(maxLength = 2000) }
             val prompt = settings.compressPrompt.applyPlaceholders(
                 "content" to contentToCompress,
@@ -1171,8 +1177,15 @@ class ChatService(
                 params = backgroundTextGenerationParams(model),
             )
 
-            return result.message.toText().trim().takeIf { it.isNotBlank() }
+            val text = result.message.toText().trim().takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("Failed to generate compressed summary")
+            return SummaryChunk(
+                text = text,
+                usage = result.usage,
+                reasoningText = result.message.parts
+                    .filterIsInstance<UIMessagePart.Reasoning>()
+                    .joinToString("\n") { it.reasoning },
+            )
         }
 
         val compressedSummaries = coroutineScope {
@@ -1219,11 +1232,165 @@ class ChatService(
             },
         )
 
+        // ---- 压缩折算：只折算"压缩时那条最新的助手消息"，其余消息保持真实记录 ----
+        // 输入/缓存按"假设这条消息生成在压缩后的历史上"估算，算法见 ContextSizeEstimator.estimate
+        val estimateTarget = allMessages.lastOrNull { message ->
+            message.role == MessageRole.ASSISTANT && message.lastRequestUsage() != null
+        }
+        // 压缩后助手消息：保留段里第一条助手消息，它的第一次请求正好把被压缩段整段括住
+        val estimateBoundary = messagesToKeep.firstOrNull { message ->
+            message.role == MessageRole.ASSISTANT && message.firstRequestUsage() != null
+        }
+        val compressedEstimate = run estimate@{
+            val targetLast = estimateTarget?.lastRequestUsage()
+            val boundaryFirst = estimateBoundary?.firstRequestUsage()
+            if (estimateTarget == null || estimateBoundary == null || targetLast == null || boundaryFirst == null) {
+                return@estimate null
+            }
+
+            val assistant = settings.getAssistantById(conversation.assistantId)
+                ?: settings.getCurrentAssistant()
+            val chatModel = settings.findModelById(assistant.chatModelId ?: settings.chatModelId)
+            val chatProviderSetting = chatModel?.findProvider(settings.providers)
+            val chatHandler = chatProviderSetting?.let { providerManager.getProviderByType(it) }
+
+            // 固定开销：系统提示词 ＋ 记忆 ＋ 工具 schema，与真实请求同源
+            val countingTools = runCatching {
+                chatToolFactory.createTools(
+                    settings = settings,
+                    assistant = assistant,
+                    model = chatModel ?: model,
+                    workspaceCwd = conversation.workspaceCwd,
+                    conversationId = conversationId.toString(),
+                    changeScanner = workspaceChangeScanner,
+                )
+            }.getOrElse { emptyList() }
+            val countingMemories = runCatching {
+                if (assistant.useGlobalMemory) {
+                    memoryRepository.getGlobalMemories()
+                } else {
+                    memoryRepository.getMemoriesOfAssistant(assistant.id.toString())
+                }
+            }.getOrElse { emptyList() }
+            val systemText = buildString {
+                val effectiveSystemPrompt =
+                    if (assistant.allowConversationSystemPrompt && !conversation.customSystemPrompt.isNullOrBlank()) {
+                        conversation.customSystemPrompt
+                    } else {
+                        assistant.systemPrompt
+                    }
+                if (effectiveSystemPrompt.isNotBlank()) append(effectiveSystemPrompt)
+                if (assistant.enableMemory) {
+                    appendLine()
+                    append(buildMemoryPrompt(memories = countingMemories))
+                }
+                countingTools.forEach { tool ->
+                    appendLine()
+                    append(tool.systemPrompt(chatModel ?: model, allMessages))
+                }
+            }
+
+            // 计数：provider 有官方接口就用它，失败或没有就退回本地词表；都拿不到就按 0（不阻断压缩）
+            data class CountResult(val tokens: Int, val ruler: String, val fromProvider: Boolean = false)
+
+            suspend fun countContent(
+                messages: List<UIMessage>,
+                paramsTools: List<Tool>,
+                fallbackText: String,
+            ): CountResult {
+                val handler = chatHandler
+                val providerSetting = chatProviderSetting
+                val countingModel = chatModel
+                if (handler != null && providerSetting != null && countingModel != null) {
+                    runCatching {
+                        val tokens = handler.countTokens(
+                            providerSetting = providerSetting,
+                            messages = messages,
+                            params = backgroundTextGenerationParams(countingModel).copy(tools = paramsTools),
+                        )
+                        return CountResult(tokens = tokens, ruler = "模型计数接口", fromProvider = true)
+                    }
+                }
+                return CountResult(
+                    tokens = runCatching { LocalTokenCounter.count(fallbackText) }.getOrDefault(0),
+                    ruler = "本地 cl100k 词表",
+                )
+            }
+
+            val fixedOverheadTokens = countContent(
+                messages = listOf(UIMessage.system(prompt = systemText)),
+                paramsTools = countingTools,
+                fallbackText = systemText + countingTools.joinToString("\n") { tool ->
+                    "${tool.name}\n${tool.description}\n${tool.parameters()}"
+                },
+            ).tokens
+
+            // 加回：边界前那条被连坐减掉的保留消息（上面式子里的「用户消息e估算」），按文本量数
+            val gapMessages = messagesToKeep.takeWhile { it.id != estimateBoundary.id }
+            val gapContentTokens = if (gapMessages.isEmpty()) {
+                0
+            } else {
+                countContent(
+                    messages = gapMessages.map { UIMessage.user(it.summaryAsText()) },
+                    paramsTools = emptyList(),
+                    fallbackText = gapMessages.joinToString("\n\n") { it.summaryAsText() },
+                ).tokens
+            }
+
+            // 摘要取值：官方计数接口能用就用它；拿不到时直接用返回的 completionTokens（provider 自己数的输出量）
+            var summaryTokens = 0
+            val summaryDetails = compressedSummaries.map { chunk ->
+                val returned = chunk.usage?.completionTokens ?: 0
+                val localReasoning = LocalTokenCounter.count(chunk.reasoningText)
+                val localSummary = LocalTokenCounter.count(chunk.text)
+                val counted = countContent(
+                    messages = listOf(UIMessage.user(chunk.text)),
+                    paramsTools = emptyList(),
+                    fallbackText = chunk.text,
+                )
+                val used: Int
+                val detail: String
+                when {
+                    counted.fromProvider -> {
+                        used = counted.tokens
+                        detail = "接口计数=$used，采用=$used"
+                    }
+                    // 接口拿不到时直接采用返回的 completion：那是 provider 对自己输出量的计数。
+                    // 本地估算只当参照，不能拿来按比例拆——它可能比 completion 还大，拆出来会比正文下界还低。
+                    else -> {
+                        used = returned
+                        detail = "接口不行；completionTokens=$returned，本地思考=$localReasoning，本地摘要=$localSummary，采用=$used"
+                    }
+                }
+                summaryTokens += used
+                detail
+            }
+            ContextSizeEstimator.estimate(
+                targetLastRequest = targetLast,
+                boundaryFirstRequest = boundaryFirst,
+                gapContentTokens = gapContentTokens,
+                fixedOverheadTokens = fixedOverheadTokens,
+                summaryTokens = summaryTokens,
+            ).also { estimate ->
+                Logging.log(
+                    TAG,
+                    buildString {
+                        appendLine("compress 折算")
+                        appendLine("  最新消息 ${estimateTarget.id}")
+                        appendLine("  压缩后助手消息 ${estimateBoundary.id}")
+                        appendLine("  摘要 ${summaryDetails.joinToString("；")}")
+                        appendLine("  输入 = ${targetLast.promptTokens}(最新消息最后一次请求输入) - ${boundaryFirst.promptTokens}(压缩后助手消息第一次请求输入) + $gapContentTokens(边界消息) + $fixedOverheadTokens(固定开销) + $summaryTokens(摘要) = ${estimate.promptTokens}")
+                        appendLine("  缓存 = ${targetLast.cachedTokens}(最新消息最后一次请求缓存) - ${boundaryFirst.cachedTokens}(压缩后助手消息第一次请求缓存) + $fixedOverheadTokens(固定开销) = ${estimate.cachedTokens}")
+                    },
+                )
+            }
+        }
+
         // Create new conversation with compressed history as multiple user messages + kept messages
         val newMessageNodes = buildList {
             compressedSummaries.forEachIndexed { index, summary ->
                 add(
-                    UIMessage.user(summary)
+                    UIMessage.user(summary.text)
                         .copy(
                             // 只在第一条摘要上记一次总额，避免重复累加；摘要消息不显示用量行
                             usage = summaryCarriedTokens.takeIf { index == 0 },
@@ -1232,7 +1399,16 @@ class ChatService(
                         .toMessageNode()
                 )
             }
-            addAll(messagesToKeep.map { it.toMessageNode() })
+            addAll(
+                messagesToKeep.map { message ->
+                    // 只折算压缩时那条最新助手消息，其余消息保持真实记录
+                    if (compressedEstimate != null && message.id == estimateTarget?.id) {
+                        message.copy(compressedEstimate = compressedEstimate)
+                    } else {
+                        message
+                    }
+                }.map { it.toMessageNode() }
+            )
         }
         val newConversation = conversation.copy(
             messageNodes = newMessageNodes,

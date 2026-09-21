@@ -323,6 +323,61 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
         )
     }
 
+    override suspend fun countTokens(
+        providerSetting: ProviderSetting.Claude,
+        messages: List<UIMessage>,
+        params: TextGenerationParams,
+    ): Int = withContext(Dispatchers.IO) {
+        val requestBody = buildTokenCountRequest(providerSetting, messages, params)
+        val request = Request.Builder()
+            .url("${providerSetting.baseUrl}/messages/count_tokens")
+            .headers(params.customHeaders.toHeaders())
+            .post(json.encodeToString(requestBody).toRequestBody("application/json".toMediaType()))
+            .addHeader("x-api-key", keyRoulette.next(providerSetting.apiKey, providerSetting.id.toString()))
+            .addHeader("anthropic-version", ANTHROPIC_VERSION)
+            .configureReferHeaders(providerSetting.baseUrl)
+            .build()
+
+        val response = client.newCall(request).await()
+        if (!response.isSuccessful) {
+            throw Exception("Failed to count tokens: ${response.code} ${response.body?.string()}")
+        }
+
+        json.parseToJsonElement(response.body?.string() ?: "").jsonObject["input_tokens"]
+            ?.jsonPrimitive?.intOrNull ?: 0
+    }
+
+    /** count_tokens 只接受 model / messages / system / tools 这几个字段，其余会被拒 */
+    private fun buildTokenCountRequest(
+        providerSetting: ProviderSetting.Claude,
+        messages: List<UIMessage>,
+        params: TextGenerationParams,
+    ): JsonObject = buildJsonObject {
+        put("model", params.model.modelId)
+        put(
+            "messages",
+            buildMessages(messages, providerSetting.promptCaching, providerSetting.promptCacheTtl)
+        )
+
+        val systemTextParts = messages.firstOrNull { it.role == MessageRole.SYSTEM }
+            ?.parts?.filterIsInstance<UIMessagePart.Text>().orEmpty()
+        if (systemTextParts.isNotEmpty()) {
+            put("system", buildJsonArray {
+                systemTextParts.forEach { part ->
+                    add(buildJsonObject {
+                        put("type", "text")
+                        put("text", part.text)
+                    })
+                }
+            })
+        }
+
+        val toolDefinitions = buildToolDefinitions(params)
+        if (toolDefinitions.isNotEmpty()) {
+            putJsonArray("tools") { toolDefinitions.forEach { add(it) } }
+        }
+    }
+
     override suspend fun streamText(
         providerSetting: ProviderSetting.Claude,
         messages: List<UIMessage>,
@@ -491,30 +546,7 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
             }
 
             // 处理工具
-            val useFunctionTools =
-                params.model.abilities.contains(ModelAbility.TOOL) && params.tools.isNotEmpty()
-            val toolDefinitions = buildList {
-                if (useFunctionTools) {
-                    params.tools.forEach { tool ->
-                        add(buildJsonObject {
-                            put("name", tool.name)
-                            put("description", tool.description)
-                            put("input_schema", json.encodeToJsonElement(tool.parameters()))
-                        })
-                    }
-                }
-                params.model.tools.forEach { builtInTool ->
-                    when (builtInTool) {
-                        BuiltInTools.Search -> add(buildJsonObject {
-                            put("type", "web_search_20250305")
-                            put("name", "web_search")
-                        })
-                        BuiltInTools.UrlContext,
-                        BuiltInTools.ImageGeneration,
-                            -> Unit
-                    }
-                }
-            }
+            val toolDefinitions = buildToolDefinitions(params)
             if (toolDefinitions.isNotEmpty()) {
                 putJsonArray("tools") {
                     toolDefinitions.forEachIndexed { index, definition ->
@@ -531,6 +563,33 @@ class ClaudeProvider(private val client: OkHttpClient, context: Context? = null)
                 }
             }
         }.mergeCustomBody(params.customBody)
+    }
+
+    /** 工具定义：自定义函数工具 ＋ 模型内置工具，供 messages 与 count_tokens 共用 */
+    private fun buildToolDefinitions(params: TextGenerationParams): List<JsonObject> = buildList {
+        val useFunctionTools =
+            params.model.abilities.contains(ModelAbility.TOOL) && params.tools.isNotEmpty()
+        if (useFunctionTools) {
+            params.tools.forEach { tool ->
+                add(buildJsonObject {
+                    put("name", tool.name)
+                    put("description", tool.description)
+                    put("input_schema", json.encodeToJsonElement(tool.parameters()))
+                })
+            }
+        }
+        params.model.tools.forEach { builtInTool ->
+            when (builtInTool) {
+                BuiltInTools.Search -> add(buildJsonObject {
+                    put("type", "web_search_20250305")
+                    put("name", "web_search")
+                })
+
+                BuiltInTools.UrlContext,
+                BuiltInTools.ImageGeneration,
+                    -> Unit
+            }
+        }
     }
 
     private fun cacheControlEphemeral(promptCacheTtl: ClaudePromptCacheTtl) = buildJsonObject {
