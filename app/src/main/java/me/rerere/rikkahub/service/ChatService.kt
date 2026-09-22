@@ -43,6 +43,7 @@ import me.rerere.ai.provider.Model
 import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.TextGenerationParams
+import me.rerere.ai.ui.CarriedDuration
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
@@ -1197,6 +1198,11 @@ class ChatService(
         // 结转：被压缩掉那些消息的真实耗费之和，记到第一条摘要上，供累计口径使用
         // （取每条消息的多轮总耗费；压缩请求自身的耗费不进来，那是另一个模型）
         val summaryCarriedTokens = ContextSizeEstimator.carriedUsage(messagesToCompress)
+        // 结转耗时：跟 token 一样只记在第一条摘要上，让累计里的时间与 token 覆盖同一段历史
+        val summaryCarriedDuration = CarriedDuration(
+            generationMs = messagesToCompress.sumOf { it.totalGenerationDurationMs() },
+            toolMs = messagesToCompress.sumOf { it.displayToolDurationMs() },
+        ).takeIf { it.generationMs > 0 || it.toolMs > 0 }
 
         // 对账：压缩前的累计（所有消息的多轮总耗费之和）必须等于「结转 ＋ 保留段」得到的压缩后累计
         val before = allMessages.fold(TokenUsage()) { acc, message -> acc.sum(message.totalUsage()) ?: acc }
@@ -1209,18 +1215,32 @@ class ChatService(
                 appendLine("compress: 被删 ${messagesToCompress.size} 条 → 保留 ${messagesToKeep.size} 条；结转记到第 1 条摘要")
                 messagesToCompress.forEachIndexed { index, message ->
                     val usage = message.totalUsage()
+                    // 耗时口径与界面一致：生成取各轮之和，工具取 displayToolDurationMs；没有记录时不硬凑
+                    val generationMs = message.totalGenerationDurationMs()
+                    val toolMs = message.displayToolDurationMs()
+                    val hasDuration = message.usageEntries.isNotEmpty() || message.carriedDuration != null
                     appendLine(
                         "  #${index + 1} ${message.role}: " + (
                             usage?.let {
                                 "prompt=${it.promptTokens}, cached=${it.cachedTokens}, completion=${it.completionTokens}"
                             } ?: "无用量"
-                            )
+                            ) + ", " +
+                            if (hasDuration) {
+                                "生成=${(generationMs / 1000f).toFixed(1)}s" +
+                                    if (toolMs > 0) "(+${(toolMs / 1000f).toFixed(1)}s)" else ""
+                            } else {
+                                "生成=-"
+                            }
                     )
                 }
                 appendLine(
                     "  结转合计: prompt=${summaryCarriedTokens?.promptTokens ?: 0}, " +
                         "cached=${summaryCarriedTokens?.cachedTokens ?: 0}, " +
-                        "completion=${summaryCarriedTokens?.completionTokens ?: 0}"
+                        "completion=${summaryCarriedTokens?.completionTokens ?: 0}, " +
+                        (summaryCarriedDuration?.let {
+                            "生成=${(it.generationMs / 1000f).toFixed(1)}s" +
+                                if (it.toolMs > 0) "(+${(it.toolMs / 1000f).toFixed(1)}s)" else ""
+                        } ?: "生成=-")
                 )
                 append(
                     "  对账: 压缩前累计(prompt=${before.promptTokens}, cached=${before.cachedTokens}, " +
@@ -1394,6 +1414,7 @@ class ChatService(
                         .copy(
                             // 只在第一条摘要上记一次总额，避免重复累加；摘要消息不显示用量行
                             usage = summaryCarriedTokens.takeIf { index == 0 },
+                            carriedDuration = summaryCarriedDuration.takeIf { index == 0 },
                             isContextSummary = true,
                         )
                         .toMessageNode()

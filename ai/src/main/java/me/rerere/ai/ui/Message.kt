@@ -27,6 +27,18 @@ data class CompressedUsageEstimate(
     val cachedTokens: Int,
 )
 
+/**
+ * 压缩时从被压缩段结转过来的耗时（毫秒）。
+ *
+ * 只有第一条摘要消息带这个值：它跟 [UIMessage.usage] 里那笔结转的 token 对应，
+ * 让累计口径里的「时间」与「token」覆盖同一段历史。
+ */
+@Serializable
+data class CarriedDuration(
+    val generationMs: Long,
+    val toolMs: Long,
+)
+
 // 公共消息抽象, 具体的Provider实现会转换为API接口需要的DTO
 @Serializable
 data class UIMessage(
@@ -44,6 +56,8 @@ data class UIMessage(
     val compressedEstimate: CompressedUsageEstimate? = null,
     /** 「压缩对话历史」生成的摘要消息：`usage` 放的是被压缩掉的真实耗费（供累计），不显示用量行 */
     val isContextSummary: Boolean = false,
+    /** 摘要消息上结转回来的耗时（只记在第一条摘要上，与结转的 token 同源） */
+    val carriedDuration: CarriedDuration? = null,
     val translation: String? = null,
     // 请求期间生成的内部消息；该标记仅在内存中使用
     @Transient
@@ -543,10 +557,11 @@ fun UIMessage.totalCompletionTokens(): Int {
     return usageEntries.sumOf { it.tokens.completionTokens }
 }
 
-/** 累计纯生成耗时（毫秒，不含工具执行）。无轮次明细时返回 0，调用方应回退旧逻辑。 */
+/** 累计纯生成耗时（毫秒，不含工具执行）。含摘要消息上结转回来的耗时；无轮次明细时返回 0，调用方应回退旧逻辑。 */
 fun UIMessage.totalGenerationDurationMs(): Long {
-    if (usageEntries.isEmpty()) return 0L
-    return usageEntries.sumOf { it.durationMs }
+    val carried = carriedDuration?.generationMs ?: 0L
+    if (usageEntries.isEmpty()) return carried
+    return usageEntries.sumOf { it.durationMs } + carried
 }
 
 /**
@@ -587,12 +602,13 @@ fun UIMessage.hasToolRounds(): Boolean = usageEntries.size > 1
  * 回退为「消息总时长 − 各轮生成耗时」。单次视图、累计视图与日志都走这一个函数，保证口径一致。
  */
 fun UIMessage.displayToolDurationMs(): Long {
-    if (!hasToolRounds()) return 0L
-    totalToolDurationMs()?.let { return it }
+    val carried = carriedDuration?.toolMs ?: 0L
+    if (!hasToolRounds()) return carried
+    totalToolDurationMs()?.let { return it + carried }
     val zone = TimeZone.currentSystemDefault()
     val wallMs = finishedAt?.let { finished ->
         (finished.toInstant(zone) - createdAt.toInstant(zone)).inWholeMilliseconds
     } ?: 0L
     val generationMs = totalGenerationDurationMs().takeIf { it > 0 } ?: wallMs
-    return (wallMs - generationMs).coerceAtLeast(0L)
+    return (wallMs - generationMs).coerceAtLeast(0L) + carried
 }

@@ -325,7 +325,8 @@ private fun ChatListNormal(
         }
 
         // 累计口径的时间：截至每条的「生成耗时合计 / 工具执行耗时合计」，以及截至本条是否跑过工具。
-        // 只累加带轮次明细的消息（更老的消息没有明细，不计入，避免把墙钟空闲混进来）。
+        // 只累加带轮次明细的消息（更老的消息没有明细，不计入，避免把墙钟空闲混进来）；
+        // 摘要消息结转回来的耗时计入，跟累计 token 覆盖同一段历史。
         val cumulativeDurations = remember(conversation.messageNodes) {
             var generationMs = 0L
             var toolMs = 0L
@@ -334,7 +335,7 @@ private fun ChatListNormal(
                 val message = node.messages[node.selectIndex]
                 generationMs += message.totalGenerationDurationMs()
                 toolMs += message.displayToolDurationMs()
-                if (message.hasToolRounds()) toolRounds = true
+                if (message.hasToolRounds() || (message.carriedDuration?.toolMs ?: 0L) > 0) toolRounds = true
                 Triple(generationMs, toolMs, toolRounds)
             }
         }
