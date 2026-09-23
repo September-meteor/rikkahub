@@ -23,7 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
  * 前台只在命令执行前记录一个 cutoff 时间戳并 [poke] 本扫描器（非阻塞），
  * 真正耗时的全树 find 在后台协程执行，与模型的「输出回复时间」重叠。
  *
- * 协议（与用户确认的设计）：
+ * 协议：
  * - 前台每次执行命令前记录 cutoff = 当前时间（早于命令真正开始写入文件），命令成功后 [poke]。
  * - 扫描器对每个 (conversationId, root) 取**整个窗口的最小 cutoff** 作为基准（跨 burst 持久，
  *   见 [ScanWindowState.windowStart]），每次扫描都用它重扫全窗口：

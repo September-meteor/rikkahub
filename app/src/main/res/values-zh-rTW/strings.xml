@@ -1471,7 +1471,7 @@
   <string name="setting_tts_page_default_playback_speed_description">在本機套用至每個 TTS 提供者，不變更其合成設定。</string>
   <string name="search_page_scope_current_assistant">目前助手</string>
   <string name="search_page_scope_all_assistants">全部助手</string>
-  <!-- workspace 匯入/同步錯誤兜底與引擎失敗（i18n sweep） -->
+  <!-- workspace 匯入/同步錯誤兜底與引擎失敗 -->
   <string name="workspace_detail_import_file_failed">匯入檔案失敗</string>
   <string name="workspace_detail_import_dir_failed">匯入目錄失敗</string>
   <string name="workspace_error_cannot_read_file">無法讀取所選檔案</string>

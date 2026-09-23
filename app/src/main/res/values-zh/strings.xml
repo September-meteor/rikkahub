@@ -1475,7 +1475,7 @@ mDNS 地址：使用 .local 主机名，同一网络中的其他设备可通过�
   <string name="setting_tts_page_default_playback_speed_description">本地应用于每个TTS提供商，不会更改其合成设置。</string>
   <string name="search_page_scope_current_assistant">当前助手</string>
   <string name="search_page_scope_all_assistants">所有助手</string>
-  <!-- workspace 导入/同步错误兜底与引擎失败（i18n sweep） -->
+  <!-- workspace 导入/同步错误兜底与引擎失败 -->
   <string name="workspace_detail_import_file_failed">导入文件失败</string>
   <string name="workspace_detail_import_dir_failed">导入目录失败</string>
   <string name="workspace_error_cannot_read_file">无法读取所选文件</string>

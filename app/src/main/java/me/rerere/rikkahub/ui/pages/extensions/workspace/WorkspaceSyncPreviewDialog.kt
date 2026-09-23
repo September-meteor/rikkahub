@@ -337,7 +337,7 @@ private fun SyncPreviewRow(
             // 用 TextPaint 实测 "x" 的 bounds，精确定位 x-height 中线
             val paint = android.text.TextPaint().apply {
                 textSize = with(density) { style.fontSize.toPx() }
-                // 如果你有自定义 fontFamily，建议在这里同步 typeface，否则默认字体已经足够准
+                // 测量用默认字体：若此组件改用自定义 fontFamily，需同步 typeface，否则换行测量不准
             }
             val bounds = android.graphics.Rect()
             paint.getTextBounds("x", 0, 1, bounds)

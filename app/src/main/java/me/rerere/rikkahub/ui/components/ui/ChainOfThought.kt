@@ -91,7 +91,7 @@ fun <T> ChainOfThought(
     val canCollapse = steps.size > collapsedVisibleCount
     val shouldFillCollapseControlWidth = expanded || !collapsedAdaptiveWidth
 
-    // 折叠时保留尾部 collapsedVisibleCount 步（原逻辑）
+    // 折叠时保留尾部 collapsedVisibleCount 步
     val visibleSteps = if (expanded || !canCollapse) {
         steps
     } else {

@@ -185,7 +185,7 @@ fun ChatMessage(
     val context = LocalContext.current
     val colorScheme = MaterialTheme.colorScheme
 
-    // 新增：思维链翻译状态
+    // 思维链翻译状态
     var showTranslatedReasoning by remember { mutableStateOf(false) }
     var reasoningTargetLang by remember { mutableStateOf(Locale.getDefault()) }
     var showReasoningLangDialog by remember { mutableStateOf(false) }
@@ -232,7 +232,6 @@ fun ChatMessage(
                     loading = loading,
                     reasoningText = reasoningText,
                     modifier = Modifier.weight(1f),
-                    // 优化点击逻辑
                     onToggleTranslateReasoning = {
                         if (isReasoningTranslating) {
                             // 正在翻译中：切换回原文视图
@@ -250,7 +249,7 @@ fun ChatMessage(
                     targetLanguage = reasoningTargetLang,
                     showTranslated = showTranslatedReasoning,
                     hasTranslation = reasoningTranslation != null && reasoningTranslation.isNotBlank(),
-                    isTranslating = isReasoningTranslating,   // 传入翻译中状态
+                    isTranslating = isReasoningTranslating,
                 )
                 ChatMessageUserAvatar(
                     message = message,
@@ -383,7 +382,7 @@ fun ChatMessage(
         )
     }
 
-    // 新增：思维链语言选择弹窗
+    // 思维链语言选择弹窗
     if (showReasoningLangDialog) {
         LanguageSelectionDialog(
             onLanguageSelected = { language ->

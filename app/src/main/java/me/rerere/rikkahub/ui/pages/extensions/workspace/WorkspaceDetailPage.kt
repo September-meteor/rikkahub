@@ -142,7 +142,7 @@ fun WorkspaceDetailPage(id: String) {
         }
     }
 
-    // 新增：目录选择器（用于导入整个目录）
+    // 目录选择器（用于导入整个目录）
     val directoryPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocumentTree(),
     ) { treeUri ->

@@ -72,7 +72,7 @@ fun ChatMessageAssistantAvatar(
     targetLanguage: Locale = Locale.getDefault(),
     showTranslated: Boolean = false,
     hasTranslation: Boolean = false,
-    isTranslating: Boolean = false,   // <-- 新增参数
+    isTranslating: Boolean = false,
 ) {
     val settings = LocalSettings.current
     val showIcon = settings.displaySetting.showModelIcon
@@ -117,7 +117,7 @@ fun ChatMessageAssistantAvatar(
                             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
                         )
                     }
-                    // 翻译思维链按钮  // <-- 修改
+                    // 翻译思维链按钮
                     if (!reasoningText.isNullOrBlank() && onToggleTranslateReasoning != null) {
                         val tint = when {
                             isTranslating -> MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)  // 翻译中半透明

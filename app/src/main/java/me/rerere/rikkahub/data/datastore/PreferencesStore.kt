@@ -720,7 +720,7 @@ data class DisplaySetting(
     val showModelName: Boolean = true,
     val showDateTimeInMessage: Boolean = false,
     val showTokenUsage: Boolean = true,
-    /** 信息栏输入位置改为显示"截止当前消息的上下文规模"（默认关闭：显示最后一次请求的输入） */
+    /** 开启时输入位置显示"截止当前消息的上下文规模"（并用电池刻度图标）；关闭时显示最后一次请求的输入 */
     val showCurrentContext: Boolean = false,
     val showThinkingContent: Boolean = true,
     val autoCloseThinking: Boolean = true,

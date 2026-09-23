@@ -62,7 +62,7 @@ import java.io.File
  * - LINUX (rootfs) 区：除根/各挂载点本身与内核伪文件系统（/dev、/proc、/sys）外，
  *   一律放行编辑——含 /workspace、bind mount 内与普通 rootfs 文件，保存时按绝对路径解析写回。
  * 尽力而为：二进制 / 超大等无法以文本方式打开时，提供「用其它应用打开 / 分享」兜底，
- * 不再把这类文件静默交给系统应用。
+ * 这类文件不会静默交给系统应用。
  */
 @Composable
 fun WorkspaceFileEditorPage(

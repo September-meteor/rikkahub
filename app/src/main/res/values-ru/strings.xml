@@ -1473,7 +1473,7 @@
   <string name="setting_tts_page_default_playback_speed_description">Применяется локально к каждому TTS-провайдеру без изменения его настроек синтеза.</string>
   <string name="search_page_scope_current_assistant">Текущий ассистент</string>
   <string name="search_page_scope_all_assistants">Все ассистенты</string>
-  <!-- workspace: ошибки импорта/синхронизации и сбои движка (i18n sweep) -->
+  <!-- workspace: ошибки импорта/синхронизации и сбои движка -->
   <string name="workspace_detail_import_file_failed">Не удалось импортировать файл</string>
   <string name="workspace_detail_import_dir_failed">Не удалось импортировать папку</string>
   <string name="workspace_error_cannot_read_file">Не удалось прочитать выбранный файл</string>

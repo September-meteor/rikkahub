@@ -1345,7 +1345,7 @@ class ChatService(
                 },
             ).tokens
 
-            // 加回：边界前那条被连坐减掉的保留消息（上面式子里的「用户消息e估算」），按文本量数
+            // 加回：边界前那条被一起减掉的保留消息，按内容量计数
             val gapMessages = messagesToKeep.takeWhile { it.id != estimateBoundary.id }
             val gapContentTokens = if (gapMessages.isEmpty()) {
                 0

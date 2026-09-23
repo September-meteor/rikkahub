@@ -6,9 +6,8 @@ import me.rerere.rikkahub.data.db.entity.WorkspaceEntity
 import java.io.File
 
 /**
- * 统一的 .gitignore 解析 / 匹配引擎（原 data.sync.WorkspaceIgnoreRules 与
- * data.ai.workspace.WorkspaceIgnoreMatcher 合并而来，导入 / 导出 / 同步、聊天变更
- * 列表与 find 剪枝、`@` 文件补全共用同一套解析与求值，避免各处各自维护一份语义）。
+ * 统一的 .gitignore 解析 / 匹配引擎：导入 / 导出 / 同步、聊天变更列表与 find 剪枝、
+ * `@` 文件补全共用同一套解析与求值，避免各处各自维护一份语义。
  *
  * 规则来源（按求值优先级从低到高）：
  * 1. [includeDefaults] 内置默认规则（仅 `@` 补全需要）
@@ -337,8 +336,7 @@ class GitignoreRules(
     companion object {
         /**
          * 统一构造入口：变更列表 / 同步 / 导入 / 导出 / 补全一律从这里取规则对象，
-         * 避免某条链路漏传工作区配置（历史上「补全」与「导入重试」两条路径就漏过自定义模式，
-         * 导致同一份规则在一半链路上不生效）。
+         * 避免某条链路漏传工作区配置、同一份规则只在部分链路生效。
          */
         fun forWorkspace(
             workspace: WorkspaceEntity,

@@ -516,7 +516,7 @@ class WorkspaceDetailVM(
                 repository.deleteFile(id, pending.area, targetPath, recursive = false)
                 val rootDoc = DocumentFile.fromTreeUri(context, pending.treeUri)
                     ?: error(appContext.getString(R.string.workspace_error_cannot_access_dir))
-                // 兜底路径也要带上工作区自定义模式（历史遗漏：这里曾固定传空规则）
+                // 兜底路径也要带上工作区自定义模式
                 val rules = importRules ?: repository.getById(id)
                     ?.let { GitignoreRules.forWorkspace(it, rootPrefix = pending.rootName) }
                     ?: GitignoreRules.forWorkspace(true, "", rootPrefix = pending.rootName)

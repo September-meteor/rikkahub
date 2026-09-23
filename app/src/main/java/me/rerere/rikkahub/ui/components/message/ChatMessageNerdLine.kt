@@ -192,8 +192,7 @@ fun ChatMessageNerdLine(
                             message.createdAt.toJavaLocalDateTime(),
                             endAt.toJavaLocalDateTime()
                         ).toMillis()
-                        // 本条消息：模型输出时间 = 各轮纯生成耗时之和（无明细时退回总时长）；
-                        // 工具执行时间优先用各轮记录值（不含审批/追问等待），旧数据回退「总时长 − 生成」
+                        // 本条消息：模型输出时间 = 各轮纯生成耗时之和（无明细时退回总时长）
                         val generationDurationMs = message.totalGenerationDurationMs()
                         // 生成中当前这一轮还没回写耗时：用“已完成各轮 + 本轮至今”补上，
                         // 本轮起点由 GenerationLoop 回写；轮间（起点已清空）不加，工具执行与等待不算进来

@@ -172,13 +172,12 @@ internal fun EditedFilesList(
             } else {
                 path.substringAfterLast('/')
             }
-            // 1. Surface 移除 onClick 和 onLongClick（点击/长按统一由 Row 的 combinedClickable 处理）
-            //    modifier 不加 fillMaxWidth：药丸 wrap-content，最长不超过父宽（超长由 horizontalScroll 滚动）
+            // 点击/长按统一由 Row 的 combinedClickable 处理（Surface 自身不挂点击）；
+            // modifier 不加 fillMaxWidth：药丸 wrap-content，最长不超过父宽（超长由 horizontalScroll 滚动）
             Surface(
                 shape = RoundedCornerShape(50),
                 color = MaterialTheme.colorScheme.tertiaryContainer,
             ) {
-                // 2. 在 Row 的 modifier 末尾添加 combinedClickable
                 Row(
                     modifier = Modifier
                         .padding(horizontal = 10.dp, vertical = 6.dp)
@@ -189,7 +188,7 @@ internal fun EditedFilesList(
                                 Modifier
                             }
                         )
-                        .combinedClickable( // <--- 核心修复：统一处理点击和长按
+                        .combinedClickable(
                             onClick = { selectedPath = path },
                             onLongClick = {
                                 clipboardManager.setText(AnnotatedString(displayPaths.getValue(path)))
