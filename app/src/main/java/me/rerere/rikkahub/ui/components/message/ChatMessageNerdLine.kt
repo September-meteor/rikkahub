@@ -12,11 +12,21 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlin.time.Clock
+import kotlinx.datetime.TimeZone
+import kotlinx.datetime.toInstant
 import kotlinx.datetime.toJavaLocalDateTime
+import kotlinx.datetime.toLocalDateTime
 import me.rerere.ai.core.TokenUsage
 import me.rerere.ai.core.cachedPercent
 import me.rerere.ai.registry.ModelRegistry
@@ -26,7 +36,6 @@ import me.rerere.ai.ui.hasToolRounds
 import me.rerere.ai.ui.lastRequestUsage
 import me.rerere.ai.ui.totalCompletionTokens
 import me.rerere.ai.ui.totalGenerationDurationMs
-import me.rerere.ai.ui.totalUsage
 import me.rerere.hugeicons.HugeIcons
 import me.rerere.hugeicons.stroke.Clock02
 import me.rerere.hugeicons.stroke.Download04
@@ -62,6 +71,19 @@ fun ChatMessageNerdLine(
 ) {
     val settings = LocalSettings.current.displaySetting
     val appSettings = LocalSettings.current
+
+    // 工具执行期间没有别的刷新源，定时重算一次，让工具耗时连续读秒（其余阶段跟着流式内容刷新）
+    var tick by remember(message.id) { mutableIntStateOf(0) }
+    val toolRunning = message.toolStartedAt != null
+    LaunchedEffect(message.id, isGenerating, toolRunning) {
+        while (isGenerating && toolRunning) {
+            delay(200)
+            tick++
+        }
+    }
+    // 当前时刻：每次重组都重新取一次（流式刷新时就在重算）；
+    // tick 在这里只被读一下，作用是让工具执行期间的定时刷新也能触发重组，数值不受它影响
+    val nowMs = Clock.System.now().toEpochMilliseconds() + tick * 0L
 
     ProvideTextStyle(MaterialTheme.typography.labelSmall.copy(color = color)) {
         CompositionLocalProvider(LocalContentColor provides color) {
@@ -101,18 +123,9 @@ fun ChatMessageNerdLine(
                         )
                     }
                     val displayUsage = when {
-                        // 生成中显示本条消息的实时消耗；压缩折算过的那条消息同样按折算值显示输入/缓存
-                        isGenerating -> (message.totalUsage() ?: usage).let { live ->
-                            val estimate = message.compressedEstimate
-                            if (estimate == null) {
-                                live
-                            } else {
-                                live.copy(
-                                    promptTokens = estimate.promptTokens,
-                                    cachedTokens = estimate.cachedTokens,
-                                )
-                            }
-                        }
+                        // 生成中固定用单次口径：输入/缓存取最近一次结束的请求（本轮用量要等轮结束才回写），
+                        // 输出取各轮 completion 之和
+                        isGenerating -> singleUsage
                         // 按钮选中：截至本条消息的对话累计
                         showCumulativeUsage -> cumulativeUsage ?: singleUsage
                         // 默认：本条消息请求的用量（输入口径由「显示当前上下文」决定）
@@ -171,19 +184,40 @@ fun ChatMessageNerdLine(
                             Text(text = "${displayUsage.completionTokens.formatNumber()} tokens")
                         }
                     )
-                    // TPS 与耗时
-                    if (message.finishedAt != null) {
-                        val duration = Duration.between(
+                    // TPS 与耗时（生成中也显示：终点取“现在”，跟着流式内容刷新）
+                    if (message.finishedAt != null || isGenerating) {
+                        val endAt = message.finishedAt
+                            ?: Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+                        val wallMs = Duration.between(
                             message.createdAt.toJavaLocalDateTime(),
-                            message.finishedAt!!.toJavaLocalDateTime()
-                        )
-                        val wallMs = duration.toMillis()
+                            endAt.toJavaLocalDateTime()
+                        ).toMillis()
                         // 本条消息：模型输出时间 = 各轮纯生成耗时之和（无明细时退回总时长）；
                         // 工具执行时间优先用各轮记录值（不含审批/追问等待），旧数据回退「总时长 − 生成」
                         val generationDurationMs = message.totalGenerationDurationMs()
-                        val generationMs = if (generationDurationMs > 0) generationDurationMs else wallMs
-                        // 工具执行时间：统一走 displayToolDurationMs（有记录用记录；旧数据回退「总时长 − 各轮生成」）
-                        val toolMs = message.displayToolDurationMs()
+                        // 生成中当前这一轮还没回写耗时：用“已完成各轮 + 本轮至今”补上，
+                        // 本轮起点由 GenerationLoop 回写；轮间（起点已清空）不加，工具执行与等待不算进来
+                        val zone = TimeZone.currentSystemDefault()
+                        val roundElapsedMs = message.roundStartedAt?.let { started ->
+                            (nowMs - started.toInstant(zone).toEpochMilliseconds()).coerceAtLeast(0L)
+                        } ?: 0L
+                        // 正在执行的那一次工具同样没有记录值，按「此刻 − 工具起点」补上；
+                        // 只在生成中才算（中途取消时起点不会回清，否则会显示一个一直涨的假数字）
+                        val toolElapsedMs = if (isGenerating) {
+                            message.toolStartedAt?.let { started ->
+                                (nowMs - started.toInstant(zone).toEpochMilliseconds()).coerceAtLeast(0L)
+                            } ?: 0L
+                        } else {
+                            0L
+                        }
+                        val generationMs = when {
+                            isGenerating -> generationDurationMs + roundElapsedMs
+                            generationDurationMs > 0 -> generationDurationMs
+                            else -> wallMs
+                        }
+                        // 工具执行时间：统一走 displayToolDurationMs（有记录用记录；旧数据回退「总时长 − 各轮生成」），
+                        // 再加上正在执行的那一次
+                        val toolMs = message.displayToolDurationMs() + toolElapsedMs
 
                         // 累计口径：时间与速度也取截至本条的合计（生成/工具耗时之和；速度 = 总输出 ÷ 总生成耗时），
                         // 与同屏的输入/缓存/输出同口径，避免"累计数值配本条耗时"
@@ -197,9 +231,24 @@ fun ChatMessageNerdLine(
                         }
                         val shownToolMs = if (useCumulativeTime) (cumulativeToolMs ?: 0L) else toolMs
 
+                        // 速度与输出同频：分母只在“输出量变化”的那一刻取一次用时。
+                        // 若每次重组都取当下，生成本轮里分子不动、分母一直涨，速度会一路往下掉。
+                        val speedMs = if (useCumulativeTime) {
+                            shownGenerationMs
+                        } else {
+                            val outputRefreshedAtMs =
+                                remember(message.id, displayUsage.completionTokens, tick) {
+                                    Clock.System.now().toEpochMilliseconds()
+                                }
+                            val elapsedAtRefreshMs = message.roundStartedAt?.let { started ->
+                                (outputRefreshedAtMs - started.toInstant(zone).toEpochMilliseconds())
+                                    .coerceAtLeast(0L)
+                            } ?: 0L
+                            generationDurationMs + elapsedAtRefreshMs
+                        }
                         // 速度的分子用同屏显示的输出量，保证"输出 ÷ 时间 ≈ 速度"在任何口径下都成立
-                        val tps = if (shownGenerationMs > 0) {
-                            displayUsage.completionTokens.toFloat() / shownGenerationMs * 1000
+                        val tps = if (speedMs > 0) {
+                            displayUsage.completionTokens.toFloat() / speedMs * 1000
                         } else {
                             0f
                         }
@@ -209,7 +258,8 @@ fun ChatMessageNerdLine(
                         val showToolTime = if (useCumulativeTime) {
                             cumulativeToolRounds
                         } else {
-                            message.hasToolRounds()
+                            // 本轮工具正在执行时还没有轮次明细，但工具时间一样要显示
+                            message.hasToolRounds() || (isGenerating && message.toolStartedAt != null)
                         }
                         StatsItem(
                             icon = {

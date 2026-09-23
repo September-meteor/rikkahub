@@ -49,6 +49,10 @@ data class UIMessage(
     val createdAt: LocalDateTime = Clock.System.now()
         .toLocalDateTime(TimeZone.currentSystemDefault()),
     val finishedAt: LocalDateTime? = null,
+    /** 本轮请求的发起时刻：生成中由 GenerationLoop 回写、轮结束清空，供生成中的耗时/速度口径使用 */
+    val roundStartedAt: LocalDateTime? = null,
+    /** 本轮工具开始执行的时刻：执行中由 GenerationLoop 回写、结束时清空，供工具耗时的实时累计使用 */
+    val toolStartedAt: LocalDateTime? = null,
     val modelId: Uuid? = null,
     val usage: TokenUsage? = null,
     val usageEntries: List<UsageEntry> = emptyList(),

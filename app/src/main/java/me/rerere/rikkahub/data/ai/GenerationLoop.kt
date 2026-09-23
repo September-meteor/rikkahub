@@ -172,6 +172,7 @@ class GenerationLoop(
                     finishedAt = Clock.System.now()
                         .toLocalDateTime(TimeZone.currentSystemDefault()),
                     usageEntries = usageEntries.toList(),
+                    roundStartedAt = null,
                 )
                 emit(GenerationChunk.Messages(messages))
 
@@ -237,6 +238,21 @@ class GenerationLoop(
             val executedTools = arrayListOf<UIMessagePart.Tool>()
             // 只统计工具真正执行的耗时：审批、追问等"等人"的空档发生在循环中断期间，不在这个区间里
             val toolExecStartedAt = Clock.System.now()
+            // 回写工具起点：工具运行期间信息栏据此按「此刻 − 起点」累计工具耗时（结束时清空）
+            messages = messages.dropLast(1) + messages.last().copy(
+                toolStartedAt = toolExecStartedAt.toLocalDateTime(TimeZone.currentSystemDefault()),
+            )
+            emit(
+                GenerationChunk.Messages(
+                    messages.transforms(
+                        transformers = outputTransformers,
+                        context = context,
+                        model = model,
+                        assistant = assistant,
+                        settings = settings
+                    )
+                )
+            )
             toolsToProcess.forEach { tool ->
                 when (tool.approvalState) {
                     is ToolApprovalState.Denied -> {
@@ -336,7 +352,10 @@ class GenerationLoop(
                     executedTools.find { it.toolCallId == part.toolCallId } ?: part
                 } else part
             }
-            messages = messages.dropLast(1) + lastMessage.copy(parts = updatedParts)
+            messages = messages.dropLast(1) + lastMessage.copy(
+                parts = updatedParts,
+                toolStartedAt = null,
+            )
             emit(
                 GenerationChunk.Messages(
                     messages.transforms(
@@ -433,6 +452,9 @@ class GenerationLoop(
                 // 每次重试都从本次模型调用开始前的消息快照重新合并，避免将重试响应
                 // 追加到已经展示的半截回复后面。预先创建助手消息可让所有尝试复用同一 ID，
                 // ChatService 因而会覆盖当前分支，而不是创建新的候选消息。
+                // 回写本轮起点：生成中的耗时/速度据此算“本轮至今”，不会把工具执行与等待算进去
+                val roundStartedAt = Clock.System.now()
+                    .toLocalDateTime(TimeZone.currentSystemDefault())
                 val responseBaseMessages =
                     if (messages.lastOrNull()?.role == MessageRole.ASSISTANT) {
                         messages
@@ -442,7 +464,10 @@ class GenerationLoop(
                             parts = emptyList(),
                             modelId = model.id,
                         )
+                    }.let { base ->
+                        base.dropLast(1) + base.last().copy(roundStartedAt = roundStartedAt)
                     }
+                onUpdateMessages(responseBaseMessages)
                 var retryCount = 0
                 // 本轮流式分片的用量合并与纯生成耗时统计（重试期间跨尝试累计，merge 取最新非零值）
                 var stepUsage: TokenUsage? = null
