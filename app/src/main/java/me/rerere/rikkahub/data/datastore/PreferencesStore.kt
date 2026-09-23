@@ -708,6 +708,13 @@ enum class UpdateSource {
 // 更新下载默认镜像前缀（GitHub 直连失败时使用，可在设置中自定义；留空表示仅直连）
 const val DEFAULT_UPDATE_MIRROR = "https://ghfast.top/"
 
+enum class BackgroundEffectType {
+    @SerialName("blur")
+    BLUR,
+
+    @SerialName("glass")
+    GLASS,
+}
 @Serializable
 data class DisplaySetting(
     val userAvatar: Avatar = Avatar.Dummy,
@@ -747,6 +754,7 @@ data class DisplaySetting(
     val enableAutoScroll: Boolean = true,
     val enableLatexRendering: Boolean = true,
     val enableBlurEffect: Boolean = false,
+    val backgroundEffectType: BackgroundEffectType = BackgroundEffectType.BLUR,
     val chatFontFamily: ChatFontFamily = ChatFontFamily.DEFAULT,
     val chatCustomFontPath: String = "",
     val chatCustomFontName: String = "",
