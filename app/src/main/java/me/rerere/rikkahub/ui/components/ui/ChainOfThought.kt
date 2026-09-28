@@ -23,7 +23,9 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -158,6 +160,9 @@ fun <T> ChainOfThought(
 
             val lineColor = MaterialTheme.colorScheme.outlineVariant
             val scope = remember { ChainOfThoughtScopeImpl() }
+            // 卡片不透明时，节点用同色不透明补丁盖住背后的连线：不透明色就是所见色，
+            // 与卡片背后的背景无关；半透明卡片盖不住，仍用 BlendMode.Clear 擦除
+            val nodeMaskColor = cardColors.containerColor.takeIf { it.alpha >= 1f }
             Box(
                 // 将时间线和节点单独合成，节点清除连线时不会影响卡片背景。
                 modifier = Modifier.graphicsLayer {
@@ -173,15 +178,23 @@ fun <T> ChainOfThought(
                     )
                 }
             ) {
-                Column {
-                    visibleSteps.fastForEach { step ->
-                        scope.content(step)
+                CompositionLocalProvider(LocalNodeMaskColor provides nodeMaskColor) {
+                    Column {
+                        visibleSteps.fastForEach { step ->
+                            scope.content(step)
+                        }
                     }
                 }
             }
         }
     }
 }
+
+/**
+ * 节点用来盖住背后连线的颜色：卡片不透明时为卡片自身颜色（盖上去与卡片同色，看不出来），
+ * 半透明时为 null（无法用不透明色盖住，只能改用 BlendMode.Clear 擦除）。
+ */
+private val LocalNodeMaskColor = compositionLocalOf<Color?> { null }
 
 /**
  * [ChainOfThought] 内部使用的步骤渲染作用域。
@@ -339,17 +352,24 @@ private class ChainOfThoughtScopeImpl : ChainOfThoughtScope {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // 清除节点区域的连线，避免半透明卡片背景重复叠加。
+                // 盖住节点区域背后的连线：卡片不透明时用同色补丁，半透明时擦除
                 Box(
                     modifier = Modifier.width(24.dp),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val maskColor = LocalNodeMaskColor.current
                     Box(
                         modifier = Modifier
                             .size(20.dp)
-                            .drawBehind {
-                                drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
-                            },
+                            .then(
+                                if (maskColor != null) {
+                                    Modifier.background(maskColor)
+                                } else {
+                                    Modifier.drawBehind {
+                                        drawRect(color = Color.Transparent, blendMode = BlendMode.Clear)
+                                    }
+                                }
+                            ),
                         contentAlignment = Alignment.Center,
                     ) {
                         if (icon != null) {
