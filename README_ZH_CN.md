@@ -122,7 +122,7 @@
 
 ### 工程与本地化
 
-1. Gradle 软件源改为阿里云镜像，避免下载超时。
+1. Gradle 本体分发地址（gradle-wrapper.properties 的 distributionUrl）改为阿里云镜像，避免下载超时。
 
 2. 新增 app/proguard-rules.pro，为 `me.rerere.ai.provider` 和 `me.rerere.ai.core` 下的所有类及成员添加 `-keepnames` 规则，保留类名和成员名，避免混淆影响正常功能。
 
@@ -165,9 +165,11 @@
 
 2. APP 编译
    - **Android SDK**：
+     - `platforms;android-37.2`
+     - `build-tools;36.0.0`
      - `platform-tools`
-     - `build-tools;37.0.0`
-     - `platforms;android-37`
+     - `ndk`
+     - `cmake`
    - **gradlew 同步 & 配置文件**：确保 app/ 目录下存在配置好的 google-services.json
 
 3. 前端 Web 全栈
@@ -175,7 +177,7 @@
    - **Google Material Color Utilities 库**
 
 > 由于篇幅原因，这里只说构建方法。
-> 关于编译要求的1、2点如何配置，可查看 [BUILDING.md](BUILDING.md)
+> 关于编译要求的1、2点如何配置，可查看 [BUILDING_ZH_CN.md](BUILDING_ZH_CN.md)
 
 ### 一、准备依赖和克隆
 
@@ -194,6 +196,8 @@ pnpm install
 
 由于配置签名密钥很麻烦，所以我们这里直接借用 Debug 密钥。这里**仅限个人使用**这么做，否则应该配置 Release 签名。
 ```bash
+# 没有 debug.keystore 就生成一个
+mkdir -p ~/.android && [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=Android Debug"
 cd ~/rikkahub && printf "storeFile=$HOME/.android/debug.keystore\nstorePassword=android\nkeyAlias=androiddebugkey\nkeyPassword=android\n" >> local.properties
 ./gradlew assembleRelease
 ```

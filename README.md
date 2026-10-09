@@ -122,7 +122,7 @@
 
 ### Engineering & Localization
 
-1. Switched the Gradle software repositories to Aliyun mirrors to avoid download timeouts.
+1. Changed the Gradle distribution URL (`distributionUrl` in `gradle-wrapper.properties`) to an Aliyun mirror to avoid download timeouts.
 
 2. Added app/proguard-rules.pro with `-keepnames` rules for all classes and members under `me.rerere.ai.provider` and `me.rerere.ai.core`, preserving class and member names so obfuscation does not break functionality.
 
@@ -149,7 +149,7 @@
 - Upstream updates are extremely frequent. I **do not guarantee** syncing every single upstream release in real-time.
 - However, I will try my best to include upstream updates when I make my own changes.
 
-> If you have your own ideas, refer to the [Building](BUILDING.en.md) section below to compile it yourself.
+> If you have your own ideas, refer to the [Building](BUILDING.md) section below to compile it yourself.
 
 ## Building
 
@@ -165,9 +165,11 @@ Environment: GNU/Linux (Debian-based) or similar terminal environments (like WSL
 
 2. App Compilation
    - **Android SDK**:
+     - `platforms;android-37.2`
+     - `build-tools;36.0.0`
      - `platform-tools`
-     - `build-tools;37.0.0`
-     - `platforms;android-37`
+     - `ndk`
+     - `cmake`
    - **Gradle Sync & Config**: Ensure a configured `google-services.json` exists in the `app/` directory.
 
 3. Frontend Web Stack
@@ -194,6 +196,8 @@ pnpm install
 
 Configuring a release signing key is tedious, so we will borrow the Debug keystore here. **This is strictly for personal use**; otherwise, a proper release signature should be configured.
 ```bash
+# Generate a debug.keystore if it does not exist
+mkdir -p ~/.android && [ -f ~/.android/debug.keystore ] || keytool -genkeypair -keystore ~/.android/debug.keystore -storepass android -keypass android -alias androiddebugkey -keyalg RSA -validity 10000 -dname "CN=Android Debug"
 cd ~/rikkahub && printf "storeFile=$HOME/.android/debug.keystore\nstorePassword=android\nkeyAlias=androiddebugkey\nkeyPassword=android\n" >> local.properties
 ./gradlew assembleRelease
 ```
