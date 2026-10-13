@@ -561,7 +561,20 @@ fun UIMessage.totalCompletionTokens(): Int {
     return usageEntries.sumOf { it.tokens.completionTokens }
 }
 
-/** 累计纯生成耗时（毫秒，不含工具执行）。含摘要消息上结转回来的耗时；无轮次明细时返回 0，调用方应回退旧逻辑。 */
+/**
+ * 累计口径的生成耗时（毫秒）：有轮次明细时是各轮生成耗时之和（含结转），
+ * 没有明细的老消息退回消息总时长——有时间就用时间算。
+ */
+fun UIMessage.cumulativeGenerationDurationMs(): Long {
+    if (usageEntries.isNotEmpty()) return totalGenerationDurationMs()
+    if (carriedDuration != null) return carriedDuration.generationMs
+    val zone = TimeZone.currentSystemDefault()
+    return finishedAt?.let { finished ->
+        (finished.toInstant(zone) - createdAt.toInstant(zone)).inWholeMilliseconds
+    } ?: 0L
+}
+
+/** 累计纯生成耗时（毫秒，不含工具执行）：各轮生成耗时之和，加上摘要消息上结转回来的耗时。没有轮次明细时只返回结转值（普通消息因此是 0）；需要"老消息退回总时长"的调用方请用 [cumulativeGenerationDurationMs]。 */
 fun UIMessage.totalGenerationDurationMs(): Long {
     val carried = carriedDuration?.generationMs ?: 0L
     if (usageEntries.isEmpty()) return carried
@@ -576,13 +589,6 @@ fun UIMessage.totalGenerationDurationMs(): Long {
  */
 fun UIMessage.lastRequestUsage(): TokenUsage? =
     usageEntries.lastOrNull()?.tokens ?: usage
-
-/**
- * 该消息**第一次请求**的输入/缓存：只有它的历史消息，不含这条消息自己。
- * 压缩折算时用它做边界判据——它的第一次请求正好把被压缩段整段括住。
- */
-fun UIMessage.firstRequestUsage(): TokenUsage? =
-    usageEntries.firstOrNull()?.tokens ?: usage
 
 /**
  * 各轮工具**执行**耗时之和（毫秒，不含审批 / 追问的等待）。

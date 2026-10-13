@@ -24,25 +24,39 @@ internal object ContextSizeEstimator {
     }
 
     /**
-     * 压缩折算：把目标消息的真实记录值，换成"假设它生成在压缩后的历史上"的估算值。
+     * 压缩时最新消息的显示值：假设它生成在压缩后的历史上。
      *
-     * - 基准取目标消息**最后一次请求**的输入/缓存；
-     * - 减项取边界消息（保留段里第一条助手消息）**第一次请求**的输入/缓存，它正好把被压缩段整段括住；
-     * - [gapContentTokens] 是边界之前那条被一起减掉的保留消息，按内容量补回（只补输入，用户消息没有缓存值）；
-     * - [fixedOverheadTokens] 是系统提示词、工具 schema、记忆那一堆；[summaryTokens] 是本次压缩产生的摘要合计。
-     *
-     * 减多了也不能出负数。
+     * 输入 = 固定开销 ＋ 摘要 ＋ 前文对话；缓存 = 固定开销。压缩把前文换成了摘要之后，
+     * 这条消息往后每次请求能命中的只有固定开销那一块（系统提示词、工具 schema、记忆），
+     * 摘要与前文对话都是新内容，命不中。
      */
     fun estimate(
-        targetLastRequest: TokenUsage,
-        boundaryFirstRequest: TokenUsage,
-        gapContentTokens: Int,
         fixedOverheadTokens: Int,
         summaryTokens: Int,
+        historyTokens: Int,
     ): CompressedUsageEstimate = CompressedUsageEstimate(
-        promptTokens = (targetLastRequest.promptTokens - boundaryFirstRequest.promptTokens +
-            gapContentTokens + fixedOverheadTokens + summaryTokens).coerceAtLeast(0),
-        cachedTokens = (targetLastRequest.cachedTokens - boundaryFirstRequest.cachedTokens +
-            fixedOverheadTokens).coerceAtLeast(0),
+        promptTokens = fixedOverheadTokens + summaryTokens + historyTokens,
+        cachedTokens = fixedOverheadTokens,
     )
+
+    /**
+     * 数据与结果的校验：返回空列表即通过，否则每一项是一条未通过的原因（不改变显示值）。
+     *
+     * 三项计数为 0 或为负说明取不到内容；显示输入、显示缓存必须为正，且显示输入大于显示缓存。
+     */
+    fun validate(
+        fixedOverheadTokens: Int,
+        summaryTokens: Int,
+        historyTokens: Int,
+        estimate: CompressedUsageEstimate,
+    ): List<String> = buildList {
+        if (fixedOverheadTokens <= 0) add("固定开销 $fixedOverheadTokens ≤ 0")
+        if (summaryTokens <= 0) add("摘要 $summaryTokens ≤ 0")
+        if (historyTokens <= 0) add("前文对话 $historyTokens ≤ 0")
+        if (estimate.promptTokens <= 0) add("显示输入 ${estimate.promptTokens} ≤ 0")
+        if (estimate.cachedTokens <= 0) add("显示缓存 ${estimate.cachedTokens} ≤ 0")
+        if (estimate.promptTokens <= estimate.cachedTokens) {
+            add("显示输入 ${estimate.promptTokens} ≤ 显示缓存 ${estimate.cachedTokens}")
+        }
+    }
 }

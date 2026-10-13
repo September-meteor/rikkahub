@@ -33,6 +33,7 @@ import kotlinx.serialization.json.jsonObject
 import me.rerere.ai.core.MessageRole
 import me.rerere.ai.core.ReasoningLevel
 import me.rerere.ai.core.TokenUsage
+import me.rerere.ai.core.cachedPercent
 import me.rerere.ai.core.Tool
 import me.rerere.ai.core.sum
 import me.rerere.ai.provider.Model
@@ -40,18 +41,18 @@ import me.rerere.ai.provider.ModelAbility
 import me.rerere.ai.provider.ProviderManager
 import me.rerere.ai.provider.TextGenerationParams
 import me.rerere.ai.ui.CarriedDuration
+import me.rerere.ai.ui.CompressedUsageEstimate
 import me.rerere.ai.ui.ToolApprovalState
 import me.rerere.ai.ui.UIMessage
 import me.rerere.ai.ui.UIMessagePart
 import me.rerere.ai.ui.canResumeToolExecution
+import me.rerere.ai.ui.cumulativeGenerationDurationMs
 import me.rerere.ai.ui.finishPendingTools
 import me.rerere.ai.ui.isEmptyInputMessage
 import me.rerere.ai.ui.totalUsage
 import me.rerere.ai.ui.lastRequestUsage
-import me.rerere.ai.ui.firstRequestUsage
 import me.rerere.ai.ui.totalCompletionTokens
 import me.rerere.ai.ui.totalGenerationDurationMs
-import me.rerere.ai.ui.totalToolDurationMs
 import me.rerere.ai.ui.displayToolDurationMs
 import me.rerere.common.android.Logging
 import me.rerere.rikkahub.AppScope
@@ -926,7 +927,8 @@ class ChatService(
         val currentConversation = getConversationFlow(conversationId).value
         val lastNode = currentConversation.messageNodes.lastOrNull() ?: return
         val lastMessage = lastNode.currentMessage
-        val updatedMessage = lastMessage.finishPendingTools(::cancelToolByUser)
+        // 中断、取消：顺手清掉工具起点，界面的工具读秒立刻停（否则它会一直往上走）
+        val updatedMessage = lastMessage.finishPendingTools(::cancelToolByUser).copy(toolStartedAt = null)
         if (updatedMessage == lastMessage) {
             return
         }
@@ -1048,6 +1050,21 @@ class ChatService(
 
     // ---- 压缩对话历史 ----
 
+    /** 压缩时最新消息的估算判错：不写显示值、不改显示值，只在日志里说明未通过的原因。 */
+    private fun logCompressEstimateFailure(failures: List<String>) {
+        Logging.log(
+            TAG,
+            buildString {
+                appendLine("compress 压缩时最新消息信息估算")
+                appendLine()
+                appendLine("校验未通过，因为：")
+                failures.forEach { failure -> appendLine(failure) }
+                appendLine()
+                append("不改变显示值")
+            },
+        )
+    }
+
     suspend fun compressConversation(
         conversationId: Uuid,
         conversation: Conversation,
@@ -1131,7 +1148,7 @@ class ChatService(
         val summaryCarriedTokens = ContextSizeEstimator.carriedUsage(messagesToCompress)
         // 结转耗时：跟 token 一样只记在第一条摘要上，让累计里的时间与 token 覆盖同一段历史
         val summaryCarriedDuration = CarriedDuration(
-            generationMs = messagesToCompress.sumOf { it.totalGenerationDurationMs() },
+            generationMs = messagesToCompress.sumOf { it.cumulativeGenerationDurationMs() },
             toolMs = messagesToCompress.sumOf { it.displayToolDurationMs() },
         ).takeIf { it.generationMs > 0 || it.toolMs > 0 }
 
@@ -1140,62 +1157,116 @@ class ChatService(
         val after = messagesToKeep.fold(summaryCarriedTokens ?: TokenUsage()) { acc, message ->
             acc.sum(message.totalUsage()) ?: acc
         }
+        // 耗时也对账，口径与累计一致：有明细的取各轮之和，没有明细的老消息取消息总时长
+        val beforeGenerationMs = allMessages.sumOf { message -> message.cumulativeGenerationDurationMs() }
+        val beforeToolMs = allMessages.sumOf { message -> message.displayToolDurationMs() }
+        val afterGenerationMs = messagesToKeep.sumOf { message -> message.cumulativeGenerationDurationMs() } +
+            (summaryCarriedDuration?.generationMs ?: 0L)
+        val afterToolMs = messagesToKeep.sumOf { message -> message.displayToolDurationMs() } +
+            (summaryCarriedDuration?.toolMs ?: 0L)
         Logging.log(
             TAG,
             buildString {
-                appendLine("compress: 被删 ${messagesToCompress.size} 条 → 保留 ${messagesToKeep.size} 条；结转记到第 1 条摘要")
+                appendLine("compress 累计数据结转")
+                appendLine()
+                appendLine("> 被删 ${messagesToCompress.size} 条 → 保留 ${messagesToKeep.size} 条；结转记到第 1 条摘要")
+                appendLine()
+                appendLine("详细信息：")
                 messagesToCompress.forEachIndexed { index, message ->
                     val usage = message.totalUsage()
-                    // 耗时口径与界面一致：生成取各轮之和，工具取 displayToolDurationMs；没有记录时不硬凑
-                    val generationMs = message.totalGenerationDurationMs()
+                    // 耗时口径与累计一致：生成取各轮之和、没有明细时取消息总时长，工具取 displayToolDurationMs
+                    val generationMs = message.cumulativeGenerationDurationMs()
                     val toolMs = message.displayToolDurationMs()
-                    val hasDuration = message.usageEntries.isNotEmpty() || message.carriedDuration != null
                     appendLine(
-                        "  #${index + 1} ${message.role}: " + (
+                        "▪ ${index + 1} ${message.role}: " + (
                             usage?.let {
-                                "prompt=${it.promptTokens}, cached=${it.cachedTokens}, completion=${it.completionTokens}"
+                                "总输入=${it.promptTokens}, 总缓存=${it.cachedTokens}, 总输出=${it.completionTokens}"
                             } ?: "无用量"
                             ) + ", " +
-                            if (hasDuration) {
-                                "生成=${(generationMs / 1000f).toFixed(1)}s" +
+                            if (generationMs > 0 || toolMs > 0) {
+                                "总耗时=${(generationMs / 1000f).toFixed(1)}s" +
                                     if (toolMs > 0) "(+${(toolMs / 1000f).toFixed(1)}s)" else ""
                             } else {
-                                "生成=-"
+                                "总耗时=-"
                             }
                     )
                 }
+                appendLine()
                 appendLine(
-                    "  结转合计: prompt=${summaryCarriedTokens?.promptTokens ?: 0}, " +
-                        "cached=${summaryCarriedTokens?.cachedTokens ?: 0}, " +
-                        "completion=${summaryCarriedTokens?.completionTokens ?: 0}, " +
+                    "结转合计: 累计输入=${summaryCarriedTokens?.promptTokens ?: 0}, " +
+                        "累计缓存=${summaryCarriedTokens?.cachedTokens ?: 0}, " +
+                        "累计输出=${summaryCarriedTokens?.completionTokens ?: 0}, " +
                         (summaryCarriedDuration?.let {
-                            "生成=${(it.generationMs / 1000f).toFixed(1)}s" +
+                            "累计耗时=${(it.generationMs / 1000f).toFixed(1)}s" +
                                 if (it.toolMs > 0) "(+${(it.toolMs / 1000f).toFixed(1)}s)" else ""
-                        } ?: "生成=-")
+                        } ?: "累计耗时=-")
                 )
+                appendLine()
+                val usageMatched = before == after
+                val durationMatched = beforeGenerationMs == afterGenerationMs && beforeToolMs == afterToolMs
                 append(
-                    "  对账: 压缩前累计(prompt=${before.promptTokens}, cached=${before.cachedTokens}, " +
-                        "completion=${before.completionTokens}) vs " +
-                        "压缩后累计(prompt=${after.promptTokens}, cached=${after.cachedTokens}, " +
-                        "completion=${after.completionTokens}) " +
-                        if (before == after) "✓一致" else "✗不一致（有 bug）"
+                    "> 对账: 压缩前累计（输入=${before.promptTokens}, 缓存=${before.cachedTokens}, " +
+                        "输出=${before.completionTokens}, 耗时=${(beforeGenerationMs / 1000f).toFixed(1)}s" +
+                        (if (beforeToolMs > 0) "(+${(beforeToolMs / 1000f).toFixed(1)}s)" else "") + "） vs " +
+                        "压缩后累计（输入=${after.promptTokens}, 缓存=${after.cachedTokens}, " +
+                        "输出=${after.completionTokens}, 耗时=${(afterGenerationMs / 1000f).toFixed(1)}s" +
+                        (if (afterToolMs > 0) "(+${(afterToolMs / 1000f).toFixed(1)}s)" else "") + "） " +
+                        if (usageMatched && durationMatched) "✓一致" else "✗不一致"
                 )
+                if (!usageMatched) {
+                    if (before.promptTokens != after.promptTokens) {
+                        appendLine()
+                        append(
+                            "> 对账 ✗不一致: 输入 压缩前=${before.promptTokens} / 压缩后=${after.promptTokens}，" +
+                                "差 ${before.promptTokens - after.promptTokens}"
+                        )
+                    }
+                    if (before.cachedTokens != after.cachedTokens) {
+                        appendLine()
+                        append(
+                            "> 对账 ✗不一致: 缓存 压缩前=${before.cachedTokens} / 压缩后=${after.cachedTokens}，" +
+                                "差 ${before.cachedTokens - after.cachedTokens}"
+                        )
+                    }
+                    if (before.completionTokens != after.completionTokens) {
+                        appendLine()
+                        append(
+                            "> 对账 ✗不一致: 输出 压缩前=${before.completionTokens} / 压缩后=${after.completionTokens}，" +
+                                "差 ${before.completionTokens - after.completionTokens}"
+                        )
+                    }
+                }
+                if (beforeGenerationMs != afterGenerationMs) {
+                    appendLine()
+                    append(
+                        "> 对账 ✗不一致: 生成耗时 压缩前=${(beforeGenerationMs / 1000f).toFixed(1)}s / " +
+                            "压缩后=${(afterGenerationMs / 1000f).toFixed(1)}s，" +
+                            "差 ${((beforeGenerationMs - afterGenerationMs) / 1000f).toFixed(1)}s"
+                    )
+                }
+                if (beforeToolMs != afterToolMs) {
+                    appendLine()
+                    append(
+                        "> 对账 ✗不一致: 工具耗时 压缩前=${(beforeToolMs / 1000f).toFixed(1)}s / " +
+                            "压缩后=${(afterToolMs / 1000f).toFixed(1)}s，" +
+                            "差 ${((beforeToolMs - afterToolMs) / 1000f).toFixed(1)}s"
+                    )
+                }
             },
         )
 
-        // ---- 压缩折算：只折算"压缩时那条最新的助手消息"，其余消息保持真实记录 ----
-        // 输入/缓存按"假设这条消息生成在压缩后的历史上"估算，算法见 ContextSizeEstimator.estimate
+        // ---- 压缩时最新消息的信息估算：只改这一条的显示值，其余消息保持真实记录 ----
+        // 输入 = 固定开销 ＋ 摘要 ＋ 前文对话；缓存 = 固定开销。取值一律 provider 计数接口优先，
+        // 接口拿不到才退回本地词表；校验不过就不写显示值，只在日志里写明原因。
         val estimateTarget = allMessages.lastOrNull { message ->
             message.role == MessageRole.ASSISTANT && message.lastRequestUsage() != null
         }
-        // 压缩后助手消息：保留段里第一条助手消息，它的第一次请求正好把被压缩段整段括住
-        val estimateBoundary = messagesToKeep.firstOrNull { message ->
-            message.role == MessageRole.ASSISTANT && message.firstRequestUsage() != null
-        }
-        val compressedEstimate = run estimate@{
-            val targetLast = estimateTarget?.lastRequestUsage()
-            val boundaryFirst = estimateBoundary?.firstRequestUsage()
-            if (estimateTarget == null || estimateBoundary == null || targetLast == null || boundaryFirst == null) {
+
+        val compressedEstimate: CompressedUsageEstimate? = run estimate@{
+            val target = estimateTarget
+            val targetLastRequest = target?.lastRequestUsage()
+            if (target == null || targetLastRequest == null) {
+                logCompressEstimateFailure(listOf("压缩时最新消息不存在/不是助手消息"))
                 return@estimate null
             }
 
@@ -1241,100 +1312,118 @@ class ChatService(
                 }
             }
 
-            // 计数：provider 有官方接口就用它，失败或没有就退回本地词表；都拿不到就按 0（不阻断压缩）
+            /** 一次计数：provider 有官方接口就用它，失败或没有就退回本地词表；都拿不到按 0（不阻断压缩） */
             data class CountResult(val tokens: Int, val ruler: String, val fromProvider: Boolean = false)
 
-            suspend fun countContent(
-                messages: List<UIMessage>,
-                paramsTools: List<Tool>,
-                fallbackText: String,
-            ): CountResult {
+            suspend fun countContent(text: String): CountResult {
                 val handler = chatHandler
                 val providerSetting = chatProviderSetting
                 val countingModel = chatModel
-                if (handler != null && providerSetting != null && countingModel != null) {
+                if (handler != null && text.isNotBlank()) {
                     runCatching {
                         val tokens = handler.countTokens(
                             providerSetting = providerSetting,
-                            messages = messages,
-                            params = backgroundTextGenerationParams(countingModel, conversationId).copy(tools = paramsTools),
+                            messages = listOf(UIMessage.user(text)),
+                            params = backgroundTextGenerationParams(countingModel, conversationId),
                         )
-                        return CountResult(tokens = tokens, ruler = "模型计数接口", fromProvider = true)
+                        return CountResult(tokens = tokens, ruler = "接口", fromProvider = true)
                     }
                 }
                 return CountResult(
-                    tokens = runCatching { LocalTokenCounter.count(fallbackText) }.getOrDefault(0),
-                    ruler = "本地 cl100k 词表",
+                    tokens = runCatching { LocalTokenCounter.count(text) }.getOrDefault(0),
+                    ruler = "本地词表",
                 )
             }
 
-            val fixedOverheadTokens = countContent(
-                messages = listOf(UIMessage.system(prompt = systemText)),
-                paramsTools = countingTools,
-                fallbackText = systemText + countingTools.joinToString("\n") { tool ->
+            val fixedOverhead = countContent(
+                systemText + countingTools.joinToString("\n") { tool ->
                     "${tool.name}\n${tool.description}\n${tool.parameters()}"
-                },
-            ).tokens
-
-            // 加回：边界前那条被一起减掉的保留消息，按内容量计数
-            val gapMessages = messagesToKeep.takeWhile { it.id != estimateBoundary.id }
-            val gapContentTokens = if (gapMessages.isEmpty()) {
-                0
-            } else {
-                countContent(
-                    messages = gapMessages.map { UIMessage.user(it.summaryAsText()) },
-                    paramsTools = emptyList(),
-                    fallbackText = gapMessages.joinToString("\n\n") { it.summaryAsText() },
-                ).tokens
-            }
-
-            // 摘要取值：官方计数接口能用就用它；拿不到时直接用返回的 completionTokens（provider 自己数的输出量）
-            var summaryTokens = 0
-            val summaryDetails = compressedSummaries.map { chunk ->
-                val returned = chunk.usage?.completionTokens ?: 0
-                val localReasoning = LocalTokenCounter.count(chunk.reasoningText)
-                val localSummary = LocalTokenCounter.count(chunk.text)
-                val counted = countContent(
-                    messages = listOf(UIMessage.user(chunk.text)),
-                    paramsTools = emptyList(),
-                    fallbackText = chunk.text,
-                )
-                val used: Int
-                val detail: String
-                when {
-                    counted.fromProvider -> {
-                        used = counted.tokens
-                        detail = "接口计数=$used，采用=$used"
-                    }
-                    // 接口拿不到时直接采用返回的 completion：那是 provider 对自己输出量的计数。
-                    // 本地估算只当参照，不能拿来按比例拆——它可能比 completion 还大，拆出来会比正文下界还低。
-                    else -> {
-                        used = returned
-                        detail = "接口不行；completionTokens=$returned，本地思考=$localReasoning，本地摘要=$localSummary，采用=$used"
-                    }
                 }
-                summaryTokens += used
-                detail
+            )
+            // 摘要只数正文：那次请求返回的输出数不能用——它有时把思考也算进去，而思考不进上下文
+            val summary = countContent(compressedSummaries.joinToString("\n\n") { chunk -> chunk.text })
+            // 前文对话：压缩时最新消息之前的全部内容；摘要消息单列，不重复算
+            val historyMessages = messagesToKeep.takeWhile { message -> message.id != target.id }
+            val history = countContent(
+                historyMessages.joinToString("\n\n") { message -> LocalTokenCounter.countableText(message) }
+            )
+
+            val estimate = ContextSizeEstimator.estimate(
+                fixedOverheadTokens = fixedOverhead.tokens,
+                summaryTokens = summary.tokens,
+                historyTokens = history.tokens,
+            )
+            val failures = ContextSizeEstimator.validate(
+                fixedOverheadTokens = fixedOverhead.tokens,
+                summaryTokens = summary.tokens,
+                historyTokens = history.tokens,
+                estimate = estimate,
+            )
+            if (failures.isNotEmpty()) {
+                logCompressEstimateFailure(failures)
+                return@estimate null
             }
-            ContextSizeEstimator.estimate(
-                targetLastRequest = targetLast,
-                boundaryFirstRequest = boundaryFirst,
-                gapContentTokens = gapContentTokens,
-                fixedOverheadTokens = fixedOverheadTokens,
-                summaryTokens = summaryTokens,
-            ).also { estimate ->
-                Logging.log(
-                    TAG,
-                    buildString {
-                        appendLine("compress 折算")
-                        appendLine("  最新消息 ${estimateTarget.id}")
-                        appendLine("  压缩后助手消息 ${estimateBoundary.id}")
-                        appendLine("  摘要 ${summaryDetails.joinToString("；")}")
-                        appendLine("  输入 = ${targetLast.promptTokens}(最新消息最后一次请求输入) - ${boundaryFirst.promptTokens}(压缩后助手消息第一次请求输入) + $gapContentTokens(边界消息) + $fixedOverheadTokens(固定开销) + $summaryTokens(摘要) = ${estimate.promptTokens}")
-                        appendLine("  缓存 = ${targetLast.cachedTokens}(最新消息最后一次请求缓存) - ${boundaryFirst.cachedTokens}(压缩后助手消息第一次请求缓存) + $fixedOverheadTokens(固定开销) = ${estimate.cachedTokens}")
-                    },
-                )
+
+            val contextTokens = estimate.promptTokens + targetLastRequest.completionTokens
+
+            /** 一条"当前最新消息在该阶段显示什么"的日志行；命中率用屏幕上显示的那个分母算（开了上下文开关就是上下文） */
+            fun latestMessageLine(stage: String, inputTokens: Int, cachedTokens: Int): String {
+                val outputTokens = targetLastRequest.completionTokens
+                return if (settings.displaySetting.showCurrentContext) {
+                    val shownContext = inputTokens + outputTokens
+                    val percent = TokenUsage(promptTokens = shownContext, cachedTokens = cachedTokens).cachedPercent()
+                    "当前最新消息，$stage：上下文 $shownContext，" +
+                        "最后一次请求缓存 $cachedTokens，缓存命中率 ${percent ?: 0}%"
+                } else {
+                    val percent = TokenUsage(promptTokens = inputTokens, cachedTokens = cachedTokens).cachedPercent()
+                    "当前最新消息，$stage：最后一次请求，输入 $inputTokens，" +
+                        "缓存 $cachedTokens，缓存命中率 ${percent ?: 0}%"
+                }
             }
+
+            Logging.log(
+                TAG,
+                buildString {
+                    appendLine("compress 压缩时最新消息信息估算")
+                    appendLine()
+                    appendLine(
+                        latestMessageLine(
+                            stage = "压缩前",
+                            inputTokens = targetLastRequest.promptTokens,
+                            cachedTokens = targetLastRequest.cachedTokens,
+                        )
+                    )
+                    appendLine()
+                    appendLine(
+                        when {
+                            listOf(fixedOverhead, summary, history).all { it.fromProvider } ->
+                                "provider 接口可用，使用接口估算"
+                            listOf(fixedOverhead, summary, history).none { it.fromProvider } ->
+                                "接口不可用，使用本地分词器"
+                            else -> "部分项接口不可用，退回本地分词器（固定开销=${fixedOverhead.ruler}、" +
+                                "摘要=${summary.ruler}、前文对话=${history.ruler}）"
+                        }
+                    )
+                    appendLine(
+                        "▪ 输入 ${estimate.promptTokens} ＝ 固定开销 ${fixedOverhead.tokens} ＋ " +
+                            "摘要 ${summary.tokens} ＋ 前文对话 ${history.tokens}"
+                    )
+                    appendLine(
+                        "▪ 上下文 $contextTokens ＝ 输入 ${estimate.promptTokens} ＋ " +
+                            "最后一次请求输出 ${targetLastRequest.completionTokens}"
+                    )
+                    appendLine("▪ 缓存 ${estimate.cachedTokens} = 固定开销 ${fixedOverhead.tokens}")
+                    appendLine()
+                    append(
+                        latestMessageLine(
+                            stage = "压缩后",
+                            inputTokens = estimate.promptTokens,
+                            cachedTokens = estimate.cachedTokens,
+                        )
+                    )
+                },
+            )
+            estimate
         }
 
         // Create new conversation with compressed history as multiple user messages + kept messages
@@ -1352,13 +1441,11 @@ class ChatService(
                 )
             }
             addAll(
+                // 折算只写给压缩时那条最新消息，上一轮写过的那条要清掉，否则它会一直显示过期的估算值
                 messagesToKeep.map { message ->
-                    // 只折算压缩时那条最新助手消息，其余消息保持真实记录
-                    if (compressedEstimate != null && message.id == estimateTarget?.id) {
-                        message.copy(compressedEstimate = compressedEstimate)
-                    } else {
-                        message
-                    }
+                    message.copy(
+                        compressedEstimate = compressedEstimate.takeIf { message.id == estimateTarget?.id },
+                    )
                 }.map { it.toMessageNode() }
             )
         }
@@ -1380,22 +1467,36 @@ class ChatService(
      */
     private fun messageUsageReport(message: UIMessage): String = buildString {
         val entries = message.usageEntries
-        appendLine("usage: role=${message.role}, 轮数=${entries.size}")
+        if (entries.isEmpty()) {
+            appendLine("> ${message.role}，无逐轮明细")
+        } else {
+            appendLine("> ${message.role}，请求数=${entries.size}")
+        }
+        appendLine()
+        appendLine("详细信息：")
         entries.forEachIndexed { index, entry ->
             appendLine(
-                "  req#${index + 1}: prompt=${entry.tokens.promptTokens}, cached=${entry.tokens.cachedTokens}, " +
-                    "completion=${entry.tokens.completionTokens}, genMs=${entry.durationMs}, " +
-                    "toolMs=${entry.toolDurationMs ?: "-"}"
+                "▪ 请求${index + 1}: 输入=${entry.tokens.promptTokens}, 缓存=${entry.tokens.cachedTokens}, " +
+                    "输出=${entry.tokens.completionTokens}, 生成耗时=${(entry.durationMs / 1000f).toFixed(1)}s" +
+                    (entry.toolDurationMs?.let { "（+工具耗时=${(it / 1000f).toFixed(1)}s）" } ?: "")
             )
         }
         val lastRequest = message.lastRequestUsage()
         val output = message.totalCompletionTokens()
         val requestInput = lastRequest?.promptTokens ?: 0
-        val contextInput = requestInput + (lastRequest?.completionTokens ?: 0)
+        val lastRequestOutput = lastRequest?.completionTokens ?: 0
+        appendLine()
+        appendLine("单次显示: ")
         appendLine(
-            "  单次显示: 输入=$requestInput（最后一次请求）或 $contextInput（显示当前上下文时）, " +
-                "缓存=${lastRequest?.cachedTokens ?: 0}（最后一次请求）, " +
-                "输出=$output（各轮 completion 之和）"
+            "▪ 输入=$requestInput（最后一次请求）；" +
+                "上下文=$requestInput（最后一次请求输入）+$lastRequestOutput（最后一次请求输出）=" +
+                "${requestInput + lastRequestOutput}"
+        )
+        appendLine("▪ 缓存=${lastRequest?.cachedTokens ?: 0}（最后一次请求）")
+        appendLine(
+            "▪ 输出=$output（" +
+                (if (entries.isEmpty()) "唯一一次请求的输出" else "各轮输出之和") +
+                "）"
         )
         val wallMs = message.finishedAt?.let { finished ->
             Duration.between(
@@ -1405,25 +1506,20 @@ class ChatService(
         } ?: 0L
         val generationMs = message.totalGenerationDurationMs().takeIf { it > 0 } ?: wallMs
         // 工具执行耗时：优先用各轮记录值（不含等人）；旧数据回退「总时长 − 生成」
-        val recordedToolMs = message.totalToolDurationMs()
         val toolMs = message.displayToolDurationMs()
-        // 严格恒等：墙钟 = 生成 ＋ 工具 ＋ 偶然误差。最后一项是残差：生成与工具各自独立
-        // 计时、各自截断到毫秒，"等待/收尾"与"测量误差"无法分开测；残差允许为负。
-        // 数值本身可判读：几毫秒就是误差，秒级以上一定有等待（人不可能在毫秒内完成审批/追问）。
         appendLine(
-            "  时间: ${(generationMs / 1000f).toFixed(1)}s" +
-                (if (entries.size > 1) "(+${(toolMs / 1000f).toFixed(1)}s)" else "") +
-                "（生成=ΣgenMs；工具=" +
-                when {
-                    entries.size <= 1 -> "无工具调用"
-                    recordedToolMs != null -> "Σ各轮工具执行耗时，不含审批/追问等待"
-                    else -> "总时长−ΣgenMs（旧数据无记录）"
-                } +
-                "）"
+            "▪ 时间: 生成耗时=${(generationMs / 1000f).toFixed(1)}s" +
+                (if (entries.size > 1) "（+工具耗时=${(toolMs / 1000f).toFixed(1)}s）" else "")
         )
-        val gapMs = wallMs - generationMs - toolMs
+        // 总时间 = 生成 ＋ 工具 ＋ 其它。最后一项是残差：生成与工具各自独立计时、各自截断到毫秒，
+        // 审批、追问这些等待与测量误差无法分开测；残差允许为负。几毫秒就是误差，秒级以上一定有等待。
+        val otherMs = wallMs - generationMs - toolMs
+        appendLine()
         append(
-            "  时间核对: 墙钟(${wallMs}ms) = 生成(${generationMs}ms) ＋ 工具(${toolMs}ms) ＋ 偶然误差(${gapMs}ms)"
+            "> 时间核对: 总时间 ${(wallMs / 1000f).toFixed(1)}s = " +
+                "生成耗时 ${(generationMs / 1000f).toFixed(1)}s + " +
+                "工具耗时 ${(toolMs / 1000f).toFixed(1)}s + " +
+                "其他 ${(otherMs / 1000f).toFixed(1)}s"
         )
     }
 

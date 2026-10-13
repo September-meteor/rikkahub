@@ -72,11 +72,12 @@ fun ChatMessageNerdLine(
     val settings = LocalSettings.current.displaySetting
     val appSettings = LocalSettings.current
 
-    // 工具执行期间没有别的刷新源，定时重算一次，让工具耗时连续读秒（其余阶段跟着流式内容刷新）
+    // 工具执行期间没有别的刷新源，定时重算一次，让工具耗时连续读秒（其余阶段跟着流式内容刷新）。
+    // 只看工具起点在不在，不要求"正在生成"：工具真正跑的那一段必须一直在读秒。
     var tick by remember(message.id) { mutableIntStateOf(0) }
     val toolRunning = message.toolStartedAt != null
-    LaunchedEffect(message.id, isGenerating, toolRunning) {
-        while (isGenerating && toolRunning) {
+    LaunchedEffect(message.id, toolRunning) {
+        while (toolRunning) {
             delay(200)
             tick++
         }
@@ -201,14 +202,10 @@ fun ChatMessageNerdLine(
                             (nowMs - started.toInstant(zone).toEpochMilliseconds()).coerceAtLeast(0L)
                         } ?: 0L
                         // 正在执行的那一次工具同样没有记录值，按「此刻 − 工具起点」补上；
-                        // 只在生成中才算（中途取消时起点不会回清，否则会显示一个一直涨的假数字）
-                        val toolElapsedMs = if (isGenerating) {
-                            message.toolStartedAt?.let { started ->
-                                (nowMs - started.toInstant(zone).toEpochMilliseconds()).coerceAtLeast(0L)
-                            } ?: 0L
-                        } else {
-                            0L
-                        }
+                        // 中断与取消会清掉起点（见 ChatService.finishInterruptedPendingTools），不会一直涨
+                        val toolElapsedMs = message.toolStartedAt?.let { started ->
+                            (nowMs - started.toInstant(zone).toEpochMilliseconds()).coerceAtLeast(0L)
+                        } ?: 0L
                         val generationMs = when {
                             isGenerating -> generationDurationMs + roundElapsedMs
                             generationDurationMs > 0 -> generationDurationMs
@@ -243,7 +240,8 @@ fun ChatMessageNerdLine(
                                 (outputRefreshedAtMs - started.toInstant(zone).toEpochMilliseconds())
                                     .coerceAtLeast(0L)
                             } ?: 0L
-                            generationDurationMs + elapsedAtRefreshMs
+                            // 速度分母与「时间」那一栏同源：无逐轮明细时退回消息总时长，别让分母变成 0
+                            generationMs + elapsedAtRefreshMs
                         }
                         // 速度的分子用同屏显示的输出量，保证"输出 ÷ 时间 ≈ 速度"在任何口径下都成立
                         val tps = if (speedMs > 0) {
