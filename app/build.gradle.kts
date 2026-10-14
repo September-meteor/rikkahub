@@ -39,8 +39,8 @@ android {
         applicationId = "me.rerere.rikkahub"
         minSdk = 26
         targetSdk = 37
-        versionCode = 188
-        versionName = "2.5.3"
+        versionCode = 191
+        versionName = "2.5.6"
 
         buildConfigField("String", "FORK_VERSION_NAME", "\"$forkVersionName\"")
 

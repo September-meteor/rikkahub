@@ -41,6 +41,28 @@ private val jsonLenient = Json {
     prettyPrint = true
 }
 
+private val COMMON_HEADER_NAMES = listOf(
+    "User-Agent",
+    "HTTP-Referer",
+    "X-Title",
+    "Referer",
+    "Origin",
+    "Accept-Language",
+    "Cookie",
+    "anthropic-beta",
+    "OpenAI-Organization",
+    "OpenAI-Project",
+)
+
+// 按已输入内容过滤常用请求头，没有匹配(或已完整输入)时展示全部
+private fun commonHeaderNames(input: String): List<String> {
+    val keyword = input.trim()
+    val matched = COMMON_HEADER_NAMES.filter {
+        it.contains(keyword, ignoreCase = true) && !it.equals(keyword, ignoreCase = true)
+    }
+    return matched.ifEmpty { COMMON_HEADER_NAMES }
+}
+
 @Composable
 fun CustomHeaders(headers: List<CustomHeader>, onUpdate: (List<CustomHeader>) -> Unit) {
     Column(
@@ -70,6 +92,8 @@ fun CustomHeaders(headers: List<CustomHeader>, onUpdate: (List<CustomHeader>) ->
                             modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
+                            // 头名暂用统一输入框（带 300ms 防抖持久化）；上游的常用头名下拉
+                            // 要先把它升级成可选持久化参数才能接回来，见规划文档 2b
                             ManagedTextField(
                                 state = headerNameState,
                                 modifier = Modifier.fillMaxWidth(),

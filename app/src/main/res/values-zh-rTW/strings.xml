@@ -223,6 +223,7 @@
   <string name="built_in_search_title">模型內建搜尋</string>
   <string name="calculating">計算中...</string>
   <string name="cancel">取消</string>
+  <string name="close">關閉</string>
   <string name="cancel_edit">取消編輯</string>
   <string name="chain_of_thought_collapse">收合</string>
   <string name="chain_of_thought_show_more_steps">顯示更多 %d 個步驟</string>
@@ -1047,6 +1048,7 @@
   <string name="skill_detail_page_invalid_generic">frontmatter 格式有誤，請檢查</string>
   <string name="skill_detail_page_rename_forbidden">不允許修改技能名稱（name 欄位必須為「%1$s」）</string>
   <string name="skill_detail_page_save_failed">儲存失敗</string>
+  <string name="skill_detail_page_builtin_read_only">內建技能不可修改</string>
   <string name="skill_detail_page_delete_file">刪除檔案</string>
   <string name="skill_detail_page_file_name">檔案名稱</string>
   <string name="skill_detail_page_file_name_invalid">檔案名稱無效</string>
@@ -1161,6 +1163,7 @@
   <string name="skills_page_import_from_file">從檔案匯入</string>
   <string name="skills_page_add_manually">手動新增</string>
   <string name="skills_page_broken_badge">技能格式錯誤</string>
+  <string name="skill_builtin_badge">內建</string>
   <string name="skills_page_broken_hint">SKILL.md 格式錯誤，修正後即可啟用</string>
   <string name="setting_model_page_tab_model">模型</string>
   <string name="setting_model_page_tab_prompt">提示詞</string>
@@ -1371,12 +1374,7 @@
   <string name="reasoning_translate_expand_all_desc">翻譯時展開所有思維鏈卡片（預設只展開第一條）</string>
   <string name="reasoning_translation_merged_hint">譯文已併入第一條思維鏈</string>
   <string name="reasoning_translation_loading">翻譯中...</string>
-  <string name="safe_mode_enter_app">進入應用程式</string>
   <string name="setting_tts_page_default_playback_speed">預設播放速度</string>
-  <string name="setting_tts_page_fish_audio_speed_description">語音速度（0.5 - 2.0，1.0 為正常語速）</string>
-  <string name="setting_tts_page_temperature">溫度</string>
-  <string name="setting_tts_page_temperature_description">控制語音的隨機性（0.0 - 1.0，越高越有表現力）</string>
-  <string name="theme_name_claude">Claude</string>
   <string name="workspace_detail_import_directory">匯入目錄</string>
   <string name="workspace_detail_enable_gitignore">遵循 .gitignore 規則</string>
   <string name="workspace_detail_enable_gitignore_desc">匯入、匯出與同步都會跳過掃描目錄中被 .gitignore 忽略的檔案與子目錄。</string>
@@ -1573,4 +1571,27 @@
   <string name="setting_display_page_background_effect_type">背景效果類型</string>
   <string name="setting_display_page_background_effect_blur">模糊</string>
   <string name="setting_display_page_background_effect_glass">玻璃</string>
+  <string name="safe_mode_enter_app">進入應用程式</string>
+  <string name="setting_tts_page_temperature">溫度</string>
+  <string name="setting_tts_page_temperature_description">控制語音的隨機性（0.0 - 1.0，數值越高越有表現力）</string>
+  <string name="setting_tts_page_fish_audio_speed_description">語速（0.5 - 2.0，1.0 為正常）</string>
+  <string name="theme_name_claude">Claude</string>
+  <string name="workspace_terminal_tab">終端機 %1$d</string>
+  <string name="workspace_terminal_new_tab">新增終端機分頁</string>
+  <string name="workspace_terminal_close_tab">關閉終端機 %1$d</string>
+  <string name="workspace_terminal_no_tabs">沒有開啟的終端機分頁</string>
+  <string name="assistant_page_context_message_limit_too_small">上下文訊息限制不能小於 %1$d。已重設為 %1$d。</string>
+  <string name="skills_page_search_placeholder">搜尋技能</string>
+  <string name="skills_page_search_no_result">找不到符合的技能</string>
+  <string name="assistant_page_local_tools_chart_display_title">圖表顯示</string>
+  <string name="assistant_page_local_tools_chart_display_desc">讓 AI 顯示折線圖、長條圖和散佈圖</string>
+  <string name="chat_message_tool_chart_display">顯示圖表</string>
+  <string name="chat_message_tool_chart_display_with_title">顯示圖表：%1$s</string>
+  <string name="chart_mode_chart">圖表</string>
+  <string name="chart_mode_table">表格</string>
+  <string name="chart_series">數列</string>
+  <string name="chart_series_name">數列 %1$d</string>
+  <string name="error_fast_model_not_found">找不到快速模型。請在設定中選擇一個。</string>
+  <string name="error_fast_model_provider_not_found">找不到快速模型的供應商</string>
+  <string name="assistant_page_clone_with_memories">同時複製記憶</string>
 </resources>

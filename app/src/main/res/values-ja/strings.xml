@@ -223,6 +223,7 @@
   <string name="built_in_search_title">組み込み検索</string>
   <string name="calculating">計算中...</string>
   <string name="cancel">キャンセル</string>
+  <string name="close">閉じる</string>
   <string name="cancel_edit">編集をキャンセル</string>
   <string name="chain_of_thought_collapse">折りたたむ</string>
   <string name="chain_of_thought_show_more_steps">あと %d ステップを表示</string>
@@ -1049,6 +1050,7 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="skill_detail_page_invalid_generic">frontmatter の形式が誤っています。確認してください</string>
   <string name="skill_detail_page_rename_forbidden">スキル名の変更はできません（name フィールドは「%1$s」にしてください）</string>
   <string name="skill_detail_page_save_failed">保存に失敗しました</string>
+  <string name="skill_detail_page_builtin_read_only">組み込みスキルは読み取り専用です</string>
   <string name="skill_detail_page_delete_file">ファイルを削除</string>
   <string name="skill_detail_page_file_name">ファイル名</string>
   <string name="skill_detail_page_file_name_invalid">無効なファイル名</string>
@@ -1163,6 +1165,7 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="skills_page_import_from_file">ファイルからインポート</string>
   <string name="skills_page_add_manually">手動追加</string>
   <string name="skills_page_broken_badge">スキル形式エラー</string>
+  <string name="skill_builtin_badge">組み込み</string>
   <string name="skills_page_broken_hint">SKILL.md の形式エラーです。修正すると有効化できます</string>
   <string name="setting_model_page_tab_model">モデル</string>
   <string name="setting_model_page_tab_prompt">プロンプト</string>
@@ -1373,12 +1376,7 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="reasoning_translate_expand_all_desc">翻訳時にすべての思考カードを展開します（既定では最初のみ）</string>
   <string name="reasoning_translation_merged_hint">翻訳は最初の思考カードにまとめられています</string>
   <string name="reasoning_translation_loading">翻訳中...</string>
-  <string name="safe_mode_enter_app">アプリに入る</string>
   <string name="setting_tts_page_default_playback_speed_description">すべてのTTSプロバイダーにローカルで適用され、合成設定は変更されません。</string>
-  <string name="setting_tts_page_fish_audio_speed_description">音声速度 (0.5 - 2.0、1.0が標準)</string>
-  <string name="setting_tts_page_temperature">温度</string>
-  <string name="setting_tts_page_temperature_description">音声のランダム性を制御（0.0 - 1.0、高いほど表現力豊か）</string>
-  <string name="theme_name_claude">Claude</string>
   <string name="workspace_detail_import_directory">ディレクトリをインポート</string>
   <string name="workspace_detail_enable_gitignore">.gitignore に従う</string>
   <string name="workspace_detail_enable_gitignore_desc">インポート・エクスポート・同期のいずれでも、スキャン対象ディレクトリ内で .gitignore によって無視されたファイルとフォルダーをスキップします。</string>
@@ -1575,4 +1573,27 @@ mDNSアドレス: .localホスト名を使用し、IPを知らなくても同じ
   <string name="setting_display_page_background_effect_type">背景効果の種類</string>
   <string name="setting_display_page_background_effect_blur">ぼかし</string>
   <string name="setting_display_page_background_effect_glass">ガラス</string>
+  <string name="safe_mode_enter_app">アプリを開く</string>
+  <string name="setting_tts_page_temperature">温度</string>
+  <string name="setting_tts_page_temperature_description">音声のランダム性を制御します（0.0 - 1.0、大きいほど表現豊かになります）</string>
+  <string name="setting_tts_page_fish_audio_speed_description">話速（0.5 - 2.0、1.0が標準）</string>
+  <string name="theme_name_claude">Claude</string>
+  <string name="workspace_terminal_tab">ターミナル %1$d</string>
+  <string name="workspace_terminal_new_tab">新しいターミナルタブ</string>
+  <string name="workspace_terminal_close_tab">ターミナル %1$d を閉じる</string>
+  <string name="workspace_terminal_no_tabs">開いているターミナルタブはありません</string>
+  <string name="assistant_page_context_message_limit_too_small">コンテキストメッセージの上限は %1$d 未満にはできません。%1$d にリセットされました。</string>
+  <string name="skills_page_search_placeholder">スキルを検索</string>
+  <string name="skills_page_search_no_result">一致するスキルがありません</string>
+  <string name="assistant_page_local_tools_chart_display_title">チャート表示</string>
+  <string name="assistant_page_local_tools_chart_display_desc">AIに折れ線グラフ、棒グラフ、散布図を表示させる</string>
+  <string name="chat_message_tool_chart_display">グラフを表示</string>
+  <string name="chat_message_tool_chart_display_with_title">グラフを表示: %1$s</string>
+  <string name="chart_mode_chart">チャート</string>
+  <string name="chart_mode_table">表</string>
+  <string name="chart_series">系列</string>
+  <string name="chart_series_name">系列 %1$d</string>
+  <string name="error_fast_model_not_found">高速モデルが見つかりません。設定で選択してください。</string>
+  <string name="error_fast_model_provider_not_found">高速モデルのプロバイダーが見つかりません</string>
+  <string name="assistant_page_clone_with_memories">記憶もコピー</string>
 </resources>

@@ -223,6 +223,7 @@
   <string name="built_in_search_title">Встроенный поиск</string>
   <string name="calculating">Вычисление...</string>
   <string name="cancel">Отмена</string>
+  <string name="close">Закрыть</string>
   <string name="cancel_edit">Отменить редактирование</string>
   <string name="chain_of_thought_collapse">Свернуть</string>
   <string name="chain_of_thought_show_more_steps">Показать ещё %d шагов</string>
@@ -1049,6 +1050,7 @@
   <string name="skill_detail_page_invalid_generic">Неверный формат frontmatter, проверьте его</string>
   <string name="skill_detail_page_rename_forbidden">Переименование навыка не поддерживается (поле name должно быть «%1$s»)</string>
   <string name="skill_detail_page_save_failed">Не удалось сохранить</string>
+  <string name="skill_detail_page_builtin_read_only">Встроенные навыки доступны только для чтения</string>
   <string name="skill_detail_page_delete_file">Удалить файл</string>
   <string name="skill_detail_page_file_name">Имя файла</string>
   <string name="skill_detail_page_file_name_invalid">Неверное имя файла</string>
@@ -1163,6 +1165,7 @@
   <string name="skills_page_import_from_file">Импортировать из файла</string>
   <string name="skills_page_add_manually">Добавить вручную</string>
   <string name="skills_page_broken_badge">Ошибка формата навыка</string>
+  <string name="skill_builtin_badge">Встроенный</string>
   <string name="skills_page_broken_hint">Ошибка формата SKILL.md. Исправьте файл, чтобы включить навык</string>
   <string name="setting_model_page_tab_model">Модель</string>
   <string name="setting_model_page_tab_prompt">Промпты</string>
@@ -1373,12 +1376,7 @@
   <string name="reasoning_translate_expand_all_desc">При переводе разворачивать все карточки рассуждений (по умолчанию — только первую)</string>
   <string name="reasoning_translation_merged_hint">Перевод объединён в первую карточку рассуждений</string>
   <string name="reasoning_translation_loading">Перевод...</string>
-  <string name="safe_mode_enter_app">Войти в приложение</string>
   <string name="setting_tts_page_default_playback_speed">Скорость воспроизведения по умолчанию</string>
-  <string name="setting_tts_page_fish_audio_speed_description">Скорость речи (0.5 - 2.0, 1.0 — нормальная)</string>
-  <string name="setting_tts_page_temperature">Температура</string>
-  <string name="setting_tts_page_temperature_description">Контроль случайности голоса (0.0 - 1.0, выше — выразительнее)</string>
-  <string name="theme_name_claude">Claude</string>
   <string name="workspace_detail_import_directory">Импортировать папку</string>
   <string name="workspace_detail_enable_gitignore">Учитывать правила .gitignore</string>
   <string name="workspace_detail_enable_gitignore_desc">Импорт, экспорт и синхронизация пропускают файлы и папки, игнорируемые .gitignore в сканируемом каталоге.</string>
@@ -1575,4 +1573,27 @@
   <string name="setting_display_page_background_effect_type">Тип фонового эффекта</string>
   <string name="setting_display_page_background_effect_blur">Размытие</string>
   <string name="setting_display_page_background_effect_glass">Стекло</string>
+  <string name="safe_mode_enter_app">Войти в приложение</string>
+  <string name="setting_tts_page_temperature">Температура</string>
+  <string name="setting_tts_page_temperature_description">Управляет случайностью голоса (0.0–1.0, выше — более выразительно)</string>
+  <string name="setting_tts_page_fish_audio_speed_description">Скорость речи (0.5–2.0, 1.0 — обычная)</string>
+  <string name="theme_name_claude">Claude</string>
+  <string name="workspace_terminal_tab">Терминал %1$d</string>
+  <string name="workspace_terminal_new_tab">Новая вкладка терминала</string>
+  <string name="workspace_terminal_close_tab">Закрыть терминал %1$d</string>
+  <string name="workspace_terminal_no_tabs">Нет открытых вкладок терминала</string>
+  <string name="assistant_page_context_message_limit_too_small">Лимит сообщений контекста не может быть меньше %1$d. Значение сброшено до %1$d.</string>
+  <string name="skills_page_search_placeholder">Поиск навыков</string>
+  <string name="skills_page_search_no_result">Нет подходящих навыков</string>
+  <string name="assistant_page_local_tools_chart_display_title">Отображение диаграмм</string>
+  <string name="assistant_page_local_tools_chart_display_desc">Разрешить ИИ отображать линейные, столбчатые и точечные диаграммы</string>
+  <string name="chat_message_tool_chart_display">Показать диаграмму</string>
+  <string name="chat_message_tool_chart_display_with_title">Показать диаграмму: %1$s</string>
+  <string name="chart_mode_chart">Диаграмма</string>
+  <string name="chart_mode_table">Таблица</string>
+  <string name="chart_series">Ряд</string>
+  <string name="chart_series_name">Ряд %1$d</string>
+  <string name="error_fast_model_not_found">Быстрая модель не найдена. Пожалуйста, выберите её в настройках.</string>
+  <string name="error_fast_model_provider_not_found">Провайдер быстрой модели не найден</string>
+  <string name="assistant_page_clone_with_memories">Также копировать память</string>
 </resources>
