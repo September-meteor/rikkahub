@@ -198,9 +198,11 @@ fun ManagedTextField(
     val effectiveModifier = modifier.then(focusModifier)
     val effectiveIsError = isError || blurError != null
     val effectiveLineLimits = if (singleLine) TextFieldLineLimits.SingleLine else lineLimits
-    val supportingTextContent: @Composable () -> Unit = {
-        blurError?.let { Text(it) } ?: supportingText?.invoke()
-    }
+    // 没有内容可显示时不要传 supportingText：只要这个参数不是 null，
+    // material3 就会按 MinSupportingTextLineHeight（16dp）+ 4dp 内边距在输入框下面预留高度，
+    // 于是输入框在"整行居中"的行里会被顶高，底边看上去和旁边的说明文字对齐。
+    val supportingTextContent: (@Composable () -> Unit)? =
+        blurError?.let { message -> { Text(message) } } ?: supportingText
 
     if (textObfuscationMode != null) {
         // 密码/密钥：state 版安全输入框（新 API），掩码由调用方用 textObfuscationMode 切换（如 Hidden/Visible）

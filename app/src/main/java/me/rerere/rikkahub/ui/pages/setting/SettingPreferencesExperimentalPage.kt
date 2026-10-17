@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -33,11 +34,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import me.rerere.ai.util.ImageCompressionConfig
@@ -105,7 +108,7 @@ fun SettingPreferencesExperimentalPage(vm: SettingVM = koinViewModel()) {
                     title = { Text(stringResource(R.string.image_compression_title)) },
                 ) {
                     item(
-                        leadingContent = { Icon(HugeIcons.ImageUpload, null) },
+                        leadingContent = { HeadlineAlignedIcon(HugeIcons.ImageUpload, ImageIconOffset) },
                         headlineContent = { Text(stringResource(R.string.image_compression_enable)) },
                         supportingContent = { Text(stringResource(R.string.image_compression_desc)) },
                         trailingContent = {
@@ -120,7 +123,7 @@ fun SettingPreferencesExperimentalPage(vm: SettingVM = koinViewModel()) {
                     )
                     if (settings.enableImageCompression) {
                         item(
-                            leadingContent = { Icon(HugeIcons.ImageUpload, null) },
+                            leadingContent = { HeadlineAlignedIcon(HugeIcons.ImageUpload, ImageIconOffset) },
                             headlineContent = { Text(stringResource(R.string.image_compression_max_dimension)) },
                             supportingContent = {
                                 // 沿用原来那行范围说明的槽位：合法时是灰色说明，失焦校验未通过时换成红字。
@@ -191,7 +194,7 @@ fun SettingPreferencesExperimentalPage(vm: SettingVM = koinViewModel()) {
                 ) {
                     // 显示方式：并入第一条（模式 A）
                     item(
-                        leadingContent = { Icon(HugeIcons.Idea, null) },
+                        leadingContent = { HeadlineAlignedIcon(HugeIcons.Idea, BulbIconOffset) },
                         headlineContent = { Text(stringResource(R.string.reasoning_translate_mode_a)) },
                         supportingContent = { Text(stringResource(R.string.reasoning_translate_mode_a_desc)) },
                         trailingContent = {
@@ -207,7 +210,7 @@ fun SettingPreferencesExperimentalPage(vm: SettingVM = koinViewModel()) {
                     )
                     // 显示方式：按卡片拆分（模式 B）
                     item(
-                        leadingContent = { Icon(HugeIcons.Idea, null) },
+                        leadingContent = { HeadlineAlignedIcon(HugeIcons.Idea, BulbIconOffset) },
                         headlineContent = { Text(stringResource(R.string.reasoning_translate_mode_b)) },
                         supportingContent = { Text(stringResource(R.string.reasoning_translate_mode_b_desc)) },
                         trailingContent = {
@@ -223,7 +226,7 @@ fun SettingPreferencesExperimentalPage(vm: SettingVM = koinViewModel()) {
                     )
                     // 发送方式：打包 / 逐条（标题 + 描述在上，选项居中在下，仿同步扫描样式）
                     item(
-                        leadingContent = { Icon(HugeIcons.Idea, null) },
+                        leadingContent = { HeadlineAlignedIcon(HugeIcons.Idea, BulbIconOffset) },
                         headlineContent = { Text(stringResource(R.string.reasoning_translate_send_mode)) },
                         supportingContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -256,7 +259,7 @@ fun SettingPreferencesExperimentalPage(vm: SettingVM = koinViewModel()) {
                     )
                     // 分隔符：只填中间标记（统一走 ManagedTextField，输入防抖持久化）
                     item(
-                        leadingContent = { Icon(HugeIcons.Idea, null) },
+                        leadingContent = { HeadlineAlignedIcon(HugeIcons.Idea, BulbIconOffset) },
                         headlineContent = { Text(stringResource(R.string.reasoning_translate_separator)) },
                         supportingContent = {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -308,7 +311,7 @@ fun SettingPreferencesExperimentalPage(vm: SettingVM = koinViewModel()) {
                     )
                     // 展开范围
                     item(
-                        leadingContent = { Icon(HugeIcons.Idea, null) },
+                        leadingContent = { HeadlineAlignedIcon(HugeIcons.Idea, BulbIconOffset) },
                         headlineContent = { Text(stringResource(R.string.reasoning_translate_expand_all)) },
                         supportingContent = { Text(stringResource(R.string.reasoning_translate_expand_all_desc)) },
                         trailingContent = {
@@ -332,3 +335,25 @@ private val IMAGE_MAX_DIMENSION_RANGE = 512..8192
 /** 最大边长输入是否合法：必须是 512 ~ 8192 的整数（空串按不合法处理）。 */
 private fun isValidMaxDimension(text: String): Boolean =
     text.toIntOrNull()?.let { it in IMAGE_MAX_DIMENSION_RANGE } == true
+
+/**
+ * 本页两个卡片组的前导图标位移。
+ *
+ * 24dp 的图标盒和 16sp 文字的行框虽然等高，但图形在盒子里偏上、又比字身更高，
+ * 所以“顶部对齐”时图标头顶会高出文字一截；而两行文字的条目 material3 又把图标
+ * 放在整行的中间（也就是两行文字之间），图标会比第一行低一截。两种排法各差一截：
+ * - 思维链那几行（描述三行以上）：图标本来就贴着顶部，只需下移，让头顶与第一行文字顶部齐平；
+ * - 图片压缩那两行（两行文字）：图标被居中在两行之间，需要上移，回到第一行的位置。
+ * 都用 offset 而不是 padding：offset 不参与排版，不影响行高和其它元素。
+ */
+private val BulbIconOffset = 4.dp
+private val ImageIconOffset = (-8).dp
+
+@Composable
+private fun HeadlineAlignedIcon(imageVector: ImageVector, offset: Dp) {
+    Icon(
+        imageVector = imageVector,
+        contentDescription = null,
+        modifier = Modifier.offset(y = offset),
+    )
+}
