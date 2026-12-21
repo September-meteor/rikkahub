@@ -1777,6 +1777,19 @@ class ChatService(
                                     updateReasoningTranslationField(conversationId, messageId, index, translatedText)
                                 }.collect { }
                             }
+                        } else if (partCount == 1) {
+                            // 只有一条思维链：没有段落要拆，不传分隔符，
+                            // 否则翻译模型会收到"文本可能含多段分隔标记"的提示
+                            val part = reasoningParts[0]
+                            if (part.reasoning.isNotBlank()) {
+                                translationHandler.translateText(
+                                    settings = settings,
+                                    sourceText = part.reasoning,
+                                    targetLanguage = targetLanguage,
+                                ) { translatedText ->
+                                    updateReasoningTranslationField(conversationId, messageId, 0, translatedText)
+                                }.collect { }
+                            }
                         } else {
                             // 打包发送：分隔符合并，一次请求，流式按分隔符拆分。
                             // 存储的分隔符不带首尾空行（设置页只让用户填中间标记），
