@@ -1801,6 +1801,8 @@ class ChatService(
                             if (combinedText.isBlank()) return@launch
 
                             val buffer = StringBuilder()
+                            var lastSegments: List<String> = emptyList()
+                            var lastPending = ""
 
                             translationHandler.translateText(
                                 settings = settings,
@@ -1816,13 +1818,24 @@ class ChatService(
                                 val freshSegments = mutableListOf<String>()
                                 extractReasoningSegments(buffer, separator, freshSegments)
                                 // 流式更新：已拆出的段落写回对应 part，未完成段实时写回当前 part
+                                lastSegments = freshSegments
+                                lastPending = buffer.toString()
                                 updateReasoningTranslationFields(
                                     conversationId = conversationId,
                                     messageId = messageId,
                                     segments = freshSegments,
-                                    pending = buffer.toString(),
+                                    pending = lastPending,
                                 )
                             }.collect { }
+
+                            // 翻译结束：仍未拿到译文的段落置为 null（回落显示原文），不要一直停在"翻译中"
+                            updateReasoningTranslationFields(
+                                conversationId = conversationId,
+                                messageId = messageId,
+                                segments = lastSegments,
+                                pending = lastPending,
+                                inProgress = false,
+                            )
                         }
                     }
                 }
@@ -1935,6 +1948,7 @@ class ChatService(
         messageId: Uuid,
         segments: List<String>,
         pending: String = "",
+        inProgress: Boolean = true,
     ) {
         val currentConversation = getConversationFlow(conversationId).value
         val updatedNodes = currentConversation.messageNodes.map { node ->
@@ -1950,7 +1964,8 @@ class ChatService(
                                 } else if (index == segments.size && pending.isNotBlank()) {
                                     pending
                                 } else {
-                                    null
+                                    // 翻译进行中：还没轮到的段落保持 ""（UI 显示"翻译中"），不要退回原文
+                                    if (inProgress) "" else null
                                 }
                                 part.copy(translation = translation)
                             } else part

@@ -77,6 +77,7 @@ import me.rerere.hugeicons.stroke.MusicNote03
 import me.rerere.hugeicons.stroke.Video01
 import me.rerere.rikkahub.R
 import me.rerere.rikkahub.Screen
+import me.rerere.rikkahub.data.datastore.ReasoningTranslateFallbackMode
 import me.rerere.rikkahub.data.model.Assistant
 import me.rerere.rikkahub.data.model.AssistantAffectScope
 import me.rerere.rikkahub.data.model.MessageNode
@@ -214,6 +215,10 @@ fun ChatMessage(
             .any { it.translation == "" }
     }
 
+    // 只有这条消息确实有译文（含翻译中的空串）时才停留在译文视图；
+    // 重新生成后新消息的 translation 全是 null，旧的 showTranslatedReasoning 不能继续生效
+    val showTranslatedEffective = showTranslatedReasoning && reasoningTranslation != null
+
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = if (message.role == MessageRole.USER) Alignment.End else Alignment.Start,
@@ -234,11 +239,10 @@ fun ChatMessage(
                     reasoningText = reasoningText,
                     modifier = Modifier.weight(1f),
                     onToggleTranslateReasoning = {
-                        if (isReasoningTranslating) {
-                            // 正在翻译中：切换回原文视图
-                            showTranslatedReasoning = false
-                        } else if (reasoningTranslation != null && reasoningTranslation.isNotBlank()) {
-                            // 已有译文：切换原文/译文
+                        if (reasoningTranslation != null) {
+                            // 有译文（含翻译进行中的空串 / 半截译文）：自由切换原文 / 译文视图。
+                            // 不能按「是否正在翻译」强制切回原文，否则翻译途中点一下就会卡在原文本，
+                            // 直到翻译结束才能再切回来。
                             showTranslatedReasoning = !showTranslatedReasoning
                         } else if (!reasoningText.isNullOrBlank()) {
                             // 没有译文：触发翻译，并立即切换到译文视图
@@ -248,7 +252,7 @@ fun ChatMessage(
                     },
                     onSelectReasoningLanguage = { showReasoningLangDialog = true },
                     targetLanguage = reasoningTargetLang,
-                    showTranslated = showTranslatedReasoning,
+                    showTranslated = showTranslatedEffective,
                     hasTranslation = reasoningTranslation != null && reasoningTranslation.isNotBlank(),
                     isTranslating = isReasoningTranslating,
                 )
@@ -271,8 +275,9 @@ fun ChatMessage(
                 onToolApproval = onToolApproval,
                 onToolAnswer = onToolAnswer,
                 onUserMessageClick = if (message.role == MessageRole.USER) onEdit else null,
-                showTranslatedReasoning = showTranslatedReasoning,
+                showTranslatedReasoning = showTranslatedEffective,
                 expandReasoningAll = fullSettings.reasoningTranslateExpandAll,
+                mergedReasoningHint = fullSettings.reasoningTranslateFallbackMode == ReasoningTranslateFallbackMode.FIRST,
             )
 
             message.translation?.let { translation ->
@@ -417,6 +422,7 @@ private fun MessagePartsBlock(
     onUserMessageClick: (() -> Unit)? = null,
     showTranslatedReasoning: Boolean = false,
     expandReasoningAll: Boolean = false,
+    mergedReasoningHint: Boolean = false,
 ) {
     val context = LocalContext.current
     val contentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.65f)
@@ -494,6 +500,8 @@ private fun MessagePartsBlock(
                                         showTranslated = showTranslatedReasoning,
                                         forceExpanded = showTranslatedReasoning &&
                                             (expandReasoningAll || step.partIndex == firstReasoningPartIndex),
+                                        // 只有「并入第一条」模式才存在"已并入"状态；分卡片模式下 translation==null 只是还没翻到
+                                        showMergedHint = mergedReasoningHint && step.partIndex != firstReasoningPartIndex,
                                     )
                                 }
                             }

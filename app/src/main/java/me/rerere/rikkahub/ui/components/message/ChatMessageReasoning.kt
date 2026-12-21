@@ -226,6 +226,7 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
     collapsedAdaptiveWidth: Boolean = false,
     showTranslated: Boolean = false, // 是否显示译文
     forceExpanded: Boolean = false, // 翻译时外部强制展开
+    showMergedHint: Boolean = false, // 本卡片是否属于「已并入第一条」的情况（仅并入模式且非第一条）
 ) {
     val (state, loading) = rememberReasoningState(reasoning, stateKey, forceExpanded)
     val thinkingTitle = reasoning.reasoning.extractThinkingTitle()
@@ -274,8 +275,8 @@ fun ChainOfThoughtScope.ChatMessageReasoningStep(
         collapsedAdaptiveWidth = collapsedAdaptiveWidth,
         contentVisible = state.expandState != ReasoningCardState.Collapsed,
         content = {
-            // 译文模式且译文已并入第一条（此卡片无译文）：显示提示
-            if (showTranslated && reasoning.translation == null) {
+            // 译文模式且译文已并入第一条：显示提示（只看模式，不看 translation==null）
+            if (showTranslated && showMergedHint) {
                 Text(
                     text = stringResource(R.string.reasoning_translation_merged_hint),
                     style = MaterialTheme.typography.bodySmall,
