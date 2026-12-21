@@ -1,4 +1,5 @@
 import com.android.build.api.dsl.Packaging
+import org.gradle.api.attributes.Attribute
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 import java.io.FileInputStream
@@ -124,7 +125,6 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
-            pickFirsts += "lib/*/libtermux.so"
         }
     }
     tasks.withType<KotlinCompile>().configureEach {
@@ -171,7 +171,25 @@ configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configu
     }
 }
 
+// termux 的 terminal-emulator AAR 自带一份 libtermux.so（约 10KB，依赖系统里没有的
+// libstdc++.so / libc++_shared.so），与 workspace 模块自己编译的那份同名。打包时谁进包不确定，
+// 进错的那份一开终端就崩。这里把 AAR 里那份剥掉，只留我们自己编译的。
+val termuxAarRaw by configurations.creating {
+    isCanBeConsumed = false
+    isCanBeResolved = true
+    attributes { attribute(Attribute.of("artifactType", String::class.java), "aar") }
+}
+
+val termuxAarNoJni by tasks.registering(Zip::class) {
+    from(zipTree(termuxAarRaw.singleFile))
+    exclude("jni/**/libtermux.so")
+    archiveFileName = "terminal-emulator-${libs.versions.termux.get()}-nojni.aar"
+    destinationDirectory = layout.buildDirectory.dir("intermediates/termux")
+}
+
 dependencies {
+    termuxAarRaw("com.termux.termux-app:terminal-emulator:${libs.versions.termux.get()}")
+
     implementation(libs.quickjs)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
@@ -179,7 +197,10 @@ dependencies {
     implementation(libs.androidx.work.runtime.ktx)
     implementation(libs.androidx.browser)
     implementation(libs.androidx.profileinstaller)
-    implementation(libs.termux.terminal.view)
+    implementation(libs.termux.terminal.view) {
+        exclude(group = "com.termux.termux-app", module = "terminal-emulator")
+    }
+    implementation(files(termuxAarNoJni.flatMap { it.archiveFile }))
     implementation(libs.guava.listenablefuture)
 
     // 压缩历史时内容 → token 的本地兜底计数

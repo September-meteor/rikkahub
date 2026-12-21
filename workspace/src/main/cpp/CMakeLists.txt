@@ -32,6 +32,10 @@ add_library(${CMAKE_PROJECT_NAME} SHARED
 add_library(termux SHARED
         termux_pty.cpp)
 
+# termux_pty.cpp 不用 C++ 运行时；有的 NDK/工具链仍会往链接行塞 -lc++_shared，
+# 用 --as-needed 让未被引用的库不产生 DT_NEEDED（APK 里没带 libc++_shared，否则 dlopen 失败）。
+target_link_options(termux PRIVATE "-Wl,--as-needed")
+
 # Specifies libraries CMake should link to your target library. You
 # can link libraries from various origins, such as libraries defined in this
 # build script, prebuilt third-party libraries, or Android system libraries.

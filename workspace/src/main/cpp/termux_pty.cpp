@@ -9,9 +9,13 @@
 #include <sys/wait.h>
 #include <termios.h>
 #include <unistd.h>
-#include <vector>
 
 #define LOG_TAG "RikkaTermuxJni"
+
+// 这里刻意不用 std::vector 等 C++ 标准库设施：libtermux.so 要打进所有 ABI，
+// 不能让它依赖 libc++ 运行时（不同构建环境的 NDK 默认 STL 不一致，一旦链成
+// c++_shared 而 APK 里没带，dlopen 就会失败）。
+static char *EMPTY_ENVP[1] = {nullptr};
 
 static char *copy_java_string(JNIEnv *env, jstring value) {
     if (value == nullptr) return nullptr;
@@ -22,24 +26,37 @@ static char *copy_java_string(JNIEnv *env, jstring value) {
     return copy;
 }
 
-static std::vector<char *> copy_java_string_array(JNIEnv *env, jobjectArray values) {
-    std::vector<char *> result;
+// items 按 calloc 分配，长度 count + 1，最后一项固定为 NULL，可直接当 argv / envp 用。
+typedef struct {
+    char **items;
+    size_t count;
+} string_list;
+
+static string_list copy_java_string_array(JNIEnv *env, jobjectArray values) {
+    string_list result = {nullptr, 0};
     if (values == nullptr) return result;
     const jsize length = env->GetArrayLength(values);
-    result.reserve(static_cast<size_t>(length));
+    if (length <= 0) return result;
+    result.items = static_cast<char **>(calloc(static_cast<size_t>(length) + 1, sizeof(char *)));
+    if (result.items == nullptr) return result;
     for (jsize i = 0; i < length; i++) {
         auto value = static_cast<jstring>(env->GetObjectArrayElement(values, i));
-        result.push_back(copy_java_string(env, value));
+        result.items[i] = copy_java_string(env, value);
         env->DeleteLocalRef(value);
     }
+    result.count = static_cast<size_t>(length);
     return result;
 }
 
-static void free_string_vector(std::vector<char *> &values) {
-    for (char *value: values) {
-        free(value);
+static void free_string_list(string_list *list) {
+    if (list->items != nullptr) {
+        for (size_t i = 0; i < list->count; i++) {
+            free(list->items[i]);
+        }
+        free(list->items);
     }
-    values.clear();
+    list->items = nullptr;
+    list->count = 0;
 }
 
 static int open_pty_master(char *slave_name, size_t slave_name_size) {
@@ -72,27 +89,36 @@ Java_com_termux_terminal_JNI_createSubprocess(
 
     char *command = copy_java_string(env, cmd);
     char *working_dir = copy_java_string(env, cwd);
-    std::vector<char *> java_args = copy_java_string_array(env, args);
-    std::vector<char *> java_env = copy_java_string_array(env, envVars);
+    string_list java_args = copy_java_string_array(env, args);
+    string_list java_env = copy_java_string_array(env, envVars);
 
-    std::vector<char *> argv;
-    argv.reserve(java_args.size() + 2);
-    argv.push_back(command);
-    for (char *arg: java_args) {
-        argv.push_back(arg);
+    // argv = [command, args..., nullptr]
+    char **argv = static_cast<char **>(calloc(java_args.count + 2, sizeof(char *)));
+    if (argv == nullptr) {
+        __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, "out of memory");
+        close(master);
+        free(command);
+        free(working_dir);
+        free_string_list(&java_args);
+        free_string_list(&java_env);
+        return -1;
     }
-    argv.push_back(nullptr);
+    argv[0] = command;
+    for (size_t i = 0; i < java_args.count; i++) {
+        argv[i + 1] = java_args.items[i];
+    }
 
-    java_env.push_back(nullptr);
+    char **envp = java_env.items != nullptr ? java_env.items : EMPTY_ENVP;
 
     const pid_t pid = fork();
     if (pid < 0) {
         __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, "fork failed: %s", strerror(errno));
         close(master);
+        free(argv);
         free(command);
         free(working_dir);
-        free_string_vector(java_args);
-        free_string_vector(java_env);
+        free_string_list(&java_args);
+        free_string_list(&java_env);
         return -1;
     }
 
@@ -117,7 +143,7 @@ Java_com_termux_terminal_JNI_createSubprocess(
             chdir(working_dir);
         }
 
-        execve(command, argv.data(), java_env.data());
+        execve(command, argv, envp);
         _exit(127);
     }
 
@@ -126,10 +152,11 @@ Java_com_termux_terminal_JNI_createSubprocess(
         env->SetIntArrayRegion(processId, 0, 1, process_ids);
     }
 
+    free(argv);
     free(command);
     free(working_dir);
-    free_string_vector(java_args);
-    free_string_vector(java_env);
+    free_string_list(&java_args);
+    free_string_list(&java_env);
     return master;
 }
 
